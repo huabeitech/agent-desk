@@ -2,9 +2,11 @@ package runtime
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -39,11 +41,16 @@ func einoAgentLoop(
 		maxSteps = 6
 	}
 	tools := make([]einotool.BaseTool, 0, len(definitions))
+	wireNames := make(map[string]struct{}, len(definitions))
 	for _, definition := range definitions {
 		tool, buildErr := newEinoFunctionTool(definition, execute)
 		if buildErr != nil {
 			return nil, buildErr
 		}
+		if _, exists := wireNames[tool.info.Name]; exists {
+			return nil, fmt.Errorf("duplicate Eino function name %q", tool.info.Name)
+		}
+		wireNames[tool.info.Name] = struct{}{}
 		tools = append(tools, tool)
 	}
 	agent, err := react.NewAgent(ctx, &react.AgentConfig{
@@ -109,19 +116,37 @@ func isDashScopeQwenThinkingModel(config models.AIConfig) bool {
 	return strings.Contains(baseURL, "dashscope.aliyuncs.com") && strings.HasPrefix(modelName, "qwen3")
 }
 
+var providerFunctionName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
+var invalidProviderFunctionChar = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+// Names at the provider boundary do not change registry or audit identities.
+func einoWireName(capability string) string {
+	if providerFunctionName.MatchString(capability) {
+		return capability
+	}
+	label := strings.Trim(invalidProviderFunctionChar.ReplaceAllString(capability, "_"), "_-")
+	if len(label) > 43 {
+		label = label[:43]
+	}
+	digest := sha256.Sum256([]byte(capability))
+	return fmt.Sprintf("cap_%s_%x", label, digest[:8])
+}
+
 type einoFunctionTool struct {
-	info    *schema.ToolInfo
-	execute ai.ToolCallExecutor
+	info       *schema.ToolInfo
+	capability string
+	execute    ai.ToolCallExecutor
 }
 
 var _ einotool.InvokableTool = (*einoFunctionTool)(nil)
 
 func newEinoFunctionTool(definition ai.ToolDefinition, execute ai.ToolCallExecutor) (*einoFunctionTool, error) {
-	if strings.TrimSpace(definition.Name) == "" || execute == nil {
+	capability := strings.TrimSpace(definition.Name)
+	if capability == "" || execute == nil {
 		return nil, fmt.Errorf("Eino tool name and executor are required")
 	}
 	info := &schema.ToolInfo{
-		Name: strings.TrimSpace(definition.Name),
+		Name: einoWireName(capability),
 		Desc: strings.TrimSpace(definition.Description),
 	}
 	if len(definition.Parameters) > 0 {
@@ -135,7 +160,7 @@ func newEinoFunctionTool(definition ai.ToolDefinition, execute ai.ToolCallExecut
 		}
 		info.ParamsOneOf = schema.NewParamsOneOfByJSONSchema(&params)
 	}
-	return &einoFunctionTool{info: info, execute: execute}, nil
+	return &einoFunctionTool{info: info, capability: capability, execute: execute}, nil
 }
 
 func (t *einoFunctionTool) Info(context.Context) (*schema.ToolInfo, error) {
@@ -143,7 +168,7 @@ func (t *einoFunctionTool) Info(context.Context) (*schema.ToolInfo, error) {
 }
 
 func (t *einoFunctionTool) InvokableRun(ctx context.Context, arguments string, _ ...einotool.Option) (string, error) {
-	result, err := t.execute(ctx, ai.ToolCall{Name: t.info.Name, Arguments: arguments})
+	result, err := t.execute(ctx, ai.ToolCall{Name: t.capability, Arguments: arguments})
 	if err == nil {
 		return result, nil
 	}
