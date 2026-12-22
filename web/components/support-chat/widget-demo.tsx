@@ -269,7 +269,7 @@ ${configLines.join(",\n")}
 
   return (
     <main className="min-h-svh bg-slate-50 px-6 py-8 text-slate-950">
-      <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
         <section className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <div className="text-base font-semibold">{t("widgetDemo.title")}</div>
           <div className="mt-1 text-sm text-slate-500">{status}</div>

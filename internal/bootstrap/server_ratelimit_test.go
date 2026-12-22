@@ -72,21 +72,6 @@ func TestNewServerRateLimitsThePublicLoginEndpoint(t *testing.T) {
 	}
 }
 
-func TestNewServerRateLimitsTheSupportRegistrationEndpoint(t *testing.T) {
-	setRateLimitTestConfig(config.RateLimitConfig{})
-	app, err := NewServer()
-	if err != nil {
-		t.Fatalf("NewServer() error = %v", err)
-	}
-
-	for i := 1; i <= limitSupportRegister; i++ {
-		postJSON(app, "/api/support/auth/register", "203.0.113.7")
-	}
-	if rec := postJSON(app, "/api/support/auth/register", "203.0.113.7"); rec.Code != http.StatusTooManyRequests {
-		t.Fatalf("registration attempt %d got status %d, want 429", limitSupportRegister+1, rec.Code)
-	}
-}
-
 // TestNewServerLeavesWebhooksAndPublicReadsUnthrottled guards the exemption that
 // matters most. A channel platform that receives a 429 from its webhook stops
 // retrying and eventually disables the delivery, which takes a whole channel

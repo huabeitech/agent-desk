@@ -1,7 +1,6 @@
 package openidentity
 
 import (
-	"agent-desk/internal/pkg/config"
 	"agent-desk/internal/pkg/enums"
 	"agent-desk/internal/pkg/errorsx"
 	"errors"
@@ -23,26 +22,13 @@ type ExternalUser struct {
 }
 
 type UserTokenClaims struct {
-	TokenType string `json:"typ,omitempty"`
-	UserID    string `json:"userId"`
-	Name      string `json:"name"`
+	UserID string `json:"userId"`
+	Name   string `json:"name"`
 	jwt.RegisteredClaims
 }
 
-const SupportUserTokenType = "support_user"
-
 func GetExternalUser(ctx *gin.Context, externalUserSecret string) (*ExternalUser, error) {
 	if userToken := getUserToken(ctx); strs.IsNotBlank(userToken) {
-		supportUserSecret := config.Current().CustomerSession.Secret
-		if strs.IsNotBlank(supportUserSecret) {
-			if claims, err := verifySupportUserToken(userToken, supportUserSecret); err == nil {
-				return &ExternalUser{
-					ExternalSource: enums.ExternalSourceUser,
-					ExternalID:     claims.UserID,
-					ExternalName:   claims.Name,
-				}, nil
-			}
-		}
 		claims, err := verifyUserToken(userToken, externalUserSecret)
 		if err != nil {
 			return nil, err
@@ -95,17 +81,6 @@ func verifyUserToken(userToken, secret string) (*UserTokenClaims, error) {
 		return nil, errorsx.UnauthorizedI18n("error.e0264")
 	}
 
-	return claims, nil
-}
-
-func verifySupportUserToken(userToken, secret string) (*UserTokenClaims, error) {
-	claims, err := verifyUserToken(userToken, secret)
-	if err != nil {
-		return nil, err
-	}
-	if claims.TokenType != SupportUserTokenType {
-		return nil, errorsx.UnauthorizedI18n("error.e0265")
-	}
 	return claims, nil
 }
 

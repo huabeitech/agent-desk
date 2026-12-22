@@ -25,10 +25,8 @@ import (
 // address would throttle each other.
 type publicRateLimits struct {
 	login           *ratelimit.Limiter
-	supportRegister *ratelimit.Limiter
 	sessionExchange *ratelimit.Limiter
 	upload          *ratelimit.Limiter
-	docFeedback     *ratelimit.Limiter
 }
 
 // Limits are sized for a human driving a browser, not for a machine. They are
@@ -37,10 +35,8 @@ type publicRateLimits struct {
 // support office loading the widget from behind one NAT address.
 const (
 	limitLogin           = 20
-	limitSupportRegister = 10
 	limitSessionExchange = 120
 	limitUpload          = 30
-	limitDocFeedback     = 20
 )
 
 func newPublicRateLimits(cfg config.RateLimitConfig) publicRateLimits {
@@ -52,10 +48,8 @@ func newPublicRateLimits(cfg config.RateLimitConfig) publicRateLimits {
 	window := time.Duration(cfg.WindowSecondsOrDefault()) * time.Second
 	return publicRateLimits{
 		login:           ratelimit.New(limitLogin, window),
-		supportRegister: ratelimit.New(limitSupportRegister, window),
 		sessionExchange: ratelimit.New(limitSessionExchange, window),
 		upload:          ratelimit.New(limitUpload, window),
-		docFeedback:     ratelimit.New(limitDocFeedback, window),
 	}
 }
 
@@ -104,34 +98,6 @@ func registerApiMessageRoutes(group *gin.RouterGroup, limits publicRateLimits) {
 	uploadLimit := middleware.RateLimit(limits.upload)
 	group.POST("/upload_attachment", uploadLimit, api.MessagePostUpload_attachment)
 	group.POST("/upload_image", uploadLimit, api.MessagePostUpload_image)
-}
-
-func registerApiSupportRoutes(group *gin.RouterGroup, limits publicRateLimits) {
-	group.GET("/config", api.SupportConfigGetConfig)
-	group.GET("/ai-customer-service/user-token", api.SupportConfigGetAICustomerServiceUserToken)
-	group.POST("/auth/register", middleware.RateLimit(limits.supportRegister), api.SupportAuthPostRegister)
-	group.GET("/me", api.SupportGetMe)
-	group.Any("/doc-page/list", api.DocPageAnyList)
-	group.GET("/doc-page/navigation", api.DocPageGetNavigation)
-	group.GET("/doc-page/:id", api.DocPageGetBy)
-	group.POST("/doc-page/feedback", middleware.RateLimit(limits.docFeedback), api.DocPagePostFeedback)
-	group.Any("/community/categories/list", api.CategoryAnyList)
-	group.Any("/community/posts/list", api.PostAnyList)
-	group.GET("/community/posts/:id", api.PostGetBy)
-	group.POST("/community/posts/create", api.PostPostCreate)
-	group.POST("/community/posts/update", api.PostPostUpdate)
-	group.POST("/community/posts/accept_comment", api.PostPostAcceptComment)
-	group.Any("/community/comments/list", api.CommentAnyList)
-	group.POST("/community/comments/create", api.CommentPostCreate)
-	group.POST("/community/comments/update", api.CommentPostUpdate)
-	group.POST("/community/comments/delete", api.CommentPostDelete)
-	group.POST("/community/comments/report", api.CommentPostReport)
-	group.POST("/community/reactions/toggle", api.ReactionPostToggle)
-}
-
-func registerDashboardSupportConfigRoutes(group *gin.RouterGroup) {
-	group.GET("", dashboard.SupportConfigGetConfig)
-	group.POST("/save", dashboard.SupportConfigPostSave)
 }
 
 func registerDashboardDashboardRoutes(group *gin.RouterGroup) {
@@ -424,36 +390,6 @@ func registerDashboardKnowledgeRetrieveRoutes(group *gin.RouterGroup) {
 func registerDashboardKnowledgeRetrieveLogRoutes(group *gin.RouterGroup) {
 	group.GET("/:id", dashboard.KnowledgeRetrieveLogGetBy)
 	group.Any("/list", dashboard.KnowledgeRetrieveLogAnyList)
-}
-
-func registerDashboardDocPageRoutes(group *gin.RouterGroup) {
-	group.GET("/:id", dashboard.DocPageGetBy)
-	group.POST("/create", dashboard.DocPagePostCreate)
-	group.POST("/delete", dashboard.DocPagePostDelete)
-	group.Any("/list", dashboard.DocPageAnyList)
-	group.GET("/list_all", dashboard.DocPageGetList_all)
-	group.POST("/update", dashboard.DocPagePostUpdate)
-	group.POST("/update_settings", dashboard.DocPagePostUpdate_settings)
-	group.POST("/update_sort", dashboard.DocPagePostUpdate_sort)
-	group.POST("/change_status", dashboard.DocPagePostChange_status)
-}
-
-func registerDashboardCommunityCategoryRoutes(group *gin.RouterGroup) {
-	group.POST("/create", dashboard.CategoryPostCreate)
-	group.POST("/delete", dashboard.CategoryPostDelete)
-	group.Any("/list", dashboard.CategoryAnyList)
-	group.GET("/list_all", dashboard.CategoryGetList_all)
-	group.POST("/update", dashboard.CategoryPostUpdate)
-	group.POST("/update_sort", dashboard.CategoryPostUpdateSort)
-}
-
-func registerDashboardCommunityPostRoutes(group *gin.RouterGroup) {
-	group.GET("/:id", dashboard.PostGetBy)
-	group.POST("/accept_comment", dashboard.PostPostAcceptComment)
-	group.POST("/comment/create", dashboard.CommentPostCreate)
-	group.POST("/comment/moderate", dashboard.CommentPostModerate)
-	group.Any("/list", dashboard.PostAnyList)
-	group.POST("/moderate", dashboard.PostPostModerate)
 }
 
 func registerDashboardSkillDefinitionRoutes(group *gin.RouterGroup) {

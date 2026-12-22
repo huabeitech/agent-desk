@@ -330,7 +330,7 @@ export function WorkflowWorkbench({
                 {active?.publishedVersionId ? t("aiWorkflow.published") : t("aiWorkflow.draft")}
               </Badge>
               {dirty ? (
-                <span className="text-xs text-amber-600">{t("supportHelpWorkbench.unsaved")}</span>
+                <span className="text-xs text-amber-600">{t("aiWorkflow.unsaved")}</span>
               ) : null}
             </div>
             {editingField === "description" ? (

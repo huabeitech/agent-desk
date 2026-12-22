@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
-	"strconv"
 	"strings"
 	"time"
 
@@ -185,7 +184,6 @@ func addRouter(app *gin.Engine) {
 	registerApiCustomerRoutes(apiGroup.Group("/customer"), limits)
 	registerApiConversationRoutes(apiGroup.Group("/conversation", middleware.ExternalUserMiddleware))
 	registerApiMessageRoutes(apiGroup.Group("/message", middleware.ExternalUserMiddleware), limits)
-	registerApiSupportRoutes(apiGroup.Group("/support"), limits)
 	registerApiWebhookRoutes(apiGroup.Group("/webhooks"))
 
 	wsGroup := app.Group("/api/ws")
@@ -223,10 +221,6 @@ func addRouter(app *gin.Engine) {
 	registerDashboardKnowledgeFAQRoutes(dashboardGroup.Group("/knowledge-faq"))
 	registerDashboardKnowledgeRetrieveRoutes(dashboardGroup.Group("/knowledge-retrieve"))
 	registerDashboardKnowledgeRetrieveLogRoutes(dashboardGroup.Group("/knowledge-retrieve-log"))
-	registerDashboardSupportConfigRoutes(dashboardGroup.Group("/support/config"))
-	registerDashboardDocPageRoutes(dashboardGroup.Group("/doc-page"))
-	registerDashboardCommunityCategoryRoutes(dashboardGroup.Group("/support-community/categories"))
-	registerDashboardCommunityPostRoutes(dashboardGroup.Group("/support-community/posts"))
 	registerDashboardSkillDefinitionRoutes(dashboardGroup.Group("/skill-definition"))
 	registerDashboardMCPRoutes(dashboardGroup.Group("/mcp"))
 
@@ -240,16 +234,10 @@ func addRouter(app *gin.Engine) {
 	registerThirdEmailRoutes(thirdGroup.Group("/email"))
 }
 
-type spaShellRewrite struct {
-	Route     string
-	ShellPath string
-	Match     func(*gin.Context) bool
-}
-
 func handleSpa(app *gin.Engine) {
 	cfg := config.Current()
 
-	spaHandler := ginx.HandleSPA(app, ginx.SPAOptions{
+	ginx.HandleSPA(app, ginx.SPAOptions{
 		Root:         "./web/out",
 		EmbeddedFS:   webspa.SPA,
 		EmbeddedRoot: "out",
@@ -269,53 +257,4 @@ func handleSpa(app *gin.Engine) {
 			httpx.WriteHttpStatusJSON(ctx, http.StatusNotFound, web.JsonErrorCode(http.StatusNotFound, i18nx.T(ctx, "error.notFound")))
 		},
 	})
-
-	// SPA rewrites
-	registerSPAShellRewrites(app, spaHandler)
-}
-
-func registerSPAShellRewrites(app *gin.Engine, spaHandler gin.HandlerFunc) {
-	rewrites := []spaShellRewrite{
-		{
-			// Runtime-authored document pages cannot be enumerated by static export.
-			Route:     "/support/docs/*slug",
-			ShellPath: "/support/docs.html",
-		},
-		{
-			// Keep the public RESTful URL and serve the exported post detail shell for IDs.
-			Route:     "/support/community/posts/:id",
-			ShellPath: "/support/community/posts/detail.html",
-			Match: func(ctx *gin.Context) bool {
-				value, err := strconv.ParseInt(ctx.Param("id"), 10, 64)
-				return err == nil && value > 0
-			},
-		},
-		{
-			Route:     "/support/community/posts/new",
-			ShellPath: "/support/community/posts/new.html",
-		},
-		{
-			// Community category pages are runtime-authored through category slugs.
-			Route:     "/support/community/categories/:slug",
-			ShellPath: "/support/community/categories.html",
-			Match: func(ctx *gin.Context) bool {
-				slug := ctx.Param("slug")
-				return slug != ""
-			},
-		},
-	}
-	for _, rewrite := range rewrites {
-		handler := newSPAShellRewriteHandler(spaHandler, rewrite)
-		app.GET(rewrite.Route, handler)
-		app.HEAD(rewrite.Route, handler)
-	}
-}
-
-func newSPAShellRewriteHandler(spaHandler gin.HandlerFunc, rewrite spaShellRewrite) gin.HandlerFunc {
-	return func(ctx *gin.Context) {
-		if rewrite.Match == nil || rewrite.Match(ctx) {
-			ctx.Request.URL.Path = rewrite.ShellPath
-		}
-		spaHandler(ctx)
-	}
 }
