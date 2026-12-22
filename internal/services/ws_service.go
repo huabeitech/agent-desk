@@ -534,22 +534,14 @@ func (s *wsService) PublishToTopics(topics []string, event RealtimeEvent) {
 	}
 }
 
-func (s *wsService) IsGuestOnline(guestID string) bool {
-	guestID = strings.TrimSpace(guestID)
-	if guestID == "" {
-		return false
-	}
-	return s.manager.HasTopic(s.guestTopic(guestID))
-}
-
 func (s *wsService) routeConversationTopics(conversation *models.Conversation) []string {
 	if conversation == nil {
 		return nil
 	}
 
 	topics := []string{s.conversationTopic(conversation.ID)}
-	if identity := ConversationService.GetConversationExternalIdentity(conversation); identity != nil && strings.TrimSpace(identity.ExternalID) != "" {
-		topics = append(topics, s.guestTopic(identity.ExternalID))
+	if conversation.ChannelID > 0 && conversation.CustomerID > 0 {
+		topics = append(topics, s.guestTopic(conversation.ChannelID, conversation.CustomerID))
 	}
 	if conversation.CurrentAssigneeID > 0 {
 		topics = append(topics, s.adminTopic(conversation.CurrentAssigneeID))
@@ -576,9 +568,8 @@ func (s *wsService) defaultTopics(session *ClientSession) []string {
 		}
 		return []string{s.adminTopic(session.Principal.UserID), realtimeTopicAdminAll}
 	default:
-		// 开放 IM：仅 External、无 AuthPrincipal 的访客连接必须仍能订阅 guest:{externalId}，否则收不到推送。
-		if session.External != nil && strings.TrimSpace(session.External.ExternalID) != "" {
-			return []string{s.guestTopic(session.External.ExternalID)}
+		if ext := session.External; ext != nil && ext.ChannelID > 0 && ext.CustomerID > 0 {
+			return []string{s.guestTopic(ext.ChannelID, ext.CustomerID)}
 		}
 		if session.Principal != nil && session.Principal.UserID > 0 {
 			return []string{s.userTopic(session.Principal.UserID)}
@@ -686,8 +677,12 @@ func (s *wsService) userTopic(userID int64) string {
 	return realtimeTopicUserPrefix + strconv.FormatInt(userID, 10)
 }
 
-func (s *wsService) guestTopic(guestID string) string {
-	return realtimeTopicGuestPrefix + strings.TrimSpace(guestID)
+func (s *wsService) IsGuestOnline(channelID, customerID int64) bool {
+	return channelID > 0 && customerID > 0 && s.manager.HasTopic(s.guestTopic(channelID, customerID))
+}
+
+func (s *wsService) guestTopic(channelID, customerID int64) string {
+	return fmt.Sprintf("%s%d:%d", realtimeTopicGuestPrefix, channelID, customerID)
 }
 
 func (s *wsService) adminTopic(userID int64) string {

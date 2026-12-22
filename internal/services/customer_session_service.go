@@ -226,6 +226,8 @@ func (s *customerSessionService) externalUserFromClaims(claims *customerSessionC
 		name = strings.TrimSpace(customer.Name)
 	}
 	return &openidentity.ExternalUser{
+		ChannelID:      claims.ChannelID,
+		CustomerID:     claims.CustomerID,
 		ExternalSource: source,
 		ExternalID:     parts[1],
 		ExternalName:   name,
