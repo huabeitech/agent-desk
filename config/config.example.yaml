@@ -19,8 +19,8 @@ server:
   trustedPlatform: ""
   rateLimit:
     # Bounds how often one client address may call the public, unauthenticated
-    # endpoints: login, support registration, the widget session exchange, message
-    # uploads and documentation feedback. Enabled by default.
+    # endpoints: login, widget session exchange and message
+    # uploads. Enabled by default.
     #
     # Channel webhooks under /api/third, the websocket routes, /api/webhooks and
     # the whole authenticated dashboard are deliberately NOT covered. A platform

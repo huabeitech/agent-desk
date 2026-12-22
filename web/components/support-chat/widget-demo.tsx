@@ -193,7 +193,7 @@ export function SupportWidgetDemo() {
     const configLines = [`    channelId: "${config.channelId || ""}"`]
     if (config.authMode === "jwt") {
       configLines.push(`    async getUserToken() {
-      const res = await fetch("/api/support/user-token", { credentials: "include" });
+      const res = await fetch("/your-backend/chat-token", { credentials: "include" });
       const data = await res.json();
       return data.userToken;
     }`)

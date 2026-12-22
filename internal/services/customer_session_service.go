@@ -56,6 +56,10 @@ func (s *customerSessionService) Exchange(channel *models.Channel, externalUser 
 	if channel == nil || channel.Status != enums.StatusOk {
 		return nil, errorsx.InvalidParamI18n("error.e0209")
 	}
+	// Only existing signed sessions may retain an internal user identity.
+	if externalUser.ExternalSource == enums.ExternalSourceUser {
+		return nil, errorsx.UnauthorizedI18n("error.e0161")
+	}
 	var customerID int64
 	if err := sqls.WithTransaction(func(ctx *sqls.TxContext) error {
 		id, err := CustomerService.EnsureExternalCustomer(ctx, externalUser)
