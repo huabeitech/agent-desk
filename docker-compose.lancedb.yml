@@ -37,6 +37,7 @@ services:
       - agent-desk-data:/app/data
       - ./docker/agent-desk-lancedb.yaml:/app/config/config.yaml:ro
     environment:
+      CUSTOMER_SESSION_SECRET: ${CUSTOMER_SESSION_SECRET:-}
       TZ: Asia/Shanghai
 
 volumes:

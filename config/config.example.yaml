@@ -82,6 +82,7 @@ auth:
 customerSession:
   # Signing secret for customer service session tokens. Use a separate, high-entropy random string; do not reuse the channel userTokenSecret.
   secret: ""
+  secretFile: ./data/secrets/customer-session.key
   # Default lifetime for customer service session tokens, in minutes.
   ttlMinutes: 120
   # Automatically refresh the token when its remaining lifetime falls below this value, in minutes.

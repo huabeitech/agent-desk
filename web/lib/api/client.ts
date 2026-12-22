@@ -50,10 +50,10 @@ function normalizeApiRequestError(error: unknown) {
   )
 }
 
-async function parseResult<T>(response: Response) {
+async function parseResult<T>(response: Response, skipAuth?: boolean) {
   const payload = (await response.json()) as JsonResult<T>
   if (!response.ok || !payload.success) {
-    if (payload.errorCode === 3000 || payload.errorCode === 3002) {
+    if (!skipAuth && (payload.errorCode === 3000 || payload.errorCode === 3002)) {
       expireSession()
     }
     throw new ApiRequestError(
@@ -111,7 +111,7 @@ export async function request<T>(
       cache: "no-store",
     })
     onResponse?.(response)
-    return await parseResult<T>(response)
+    return await parseResult<T>(response, skipAuth)
   } catch (error) {
     throw normalizeApiRequestError(error)
   }
@@ -136,7 +136,7 @@ export async function requestBlob(
   const contentType = response.headers.get("Content-Type") ?? ""
   if (contentType.includes("application/json")) {
     try {
-      await parseResult<never>(response)
+      await parseResult<never>(response, skipAuth)
     } catch (error) {
       throw error
     }

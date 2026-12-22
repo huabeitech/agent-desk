@@ -17,6 +17,8 @@ func ExternalUserMiddleware(ctx *gin.Context) {
 	}
 	result, err := services.CustomerSessionService.VerifyRequest(ctx, channel)
 	if err != nil {
+		// Only rejected requests that never reached a handler may be replayed.
+		ctx.Header("X-Customer-Session-Rejected", "1")
 		ctx.JSON(200, web.JsonError(err))
 		ctx.Abort()
 		return
