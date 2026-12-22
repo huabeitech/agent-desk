@@ -509,3 +509,6 @@ tool.graph.prepareTicketDraft.param.issue: "The issue or error message the user 
 tool.graph.prepareTicketDraft.param.impact: "Impact scope, such as unable to sign in, unable to place an order, or business interruption."
 tool.graph.prepareTicketDraft.param.expectedOutcome: "The user's expected outcome or request."
 tool.graph.prepareTicketDraft.param.currentAttempt: "Current attempted troubleshooting steps. Optional."
+error.auth.grantScope: "This user, role or permission is outside your management scope. Contact a super administrator."
+error.auth.lastAdmin: "At least one active super administrator is required."
+error.auth.grantFailed: "Could not verify access or save changes. Refresh and try again."

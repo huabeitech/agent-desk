@@ -162,7 +162,7 @@ function CreateUserDrawerBody({
       setRolesLoading(true)
       try {
         const list = await fetchRoleListAll()
-        setRoles(list)
+        setRoles(list.filter((role) => role.assignable))
       } catch {
         setRoles([])
       } finally {
@@ -191,7 +191,7 @@ function CreateUserDrawerBody({
   }
 
   return (
-    <DrawerContent className="min-w-2xl overflow-hidden">
+    <DrawerContent className="min-w-[min(100vw,42rem)] overflow-hidden">
       <DrawerHeader className="shrink-0">
         <DrawerTitle>{t("user.createTitle")}</DrawerTitle>
         <DrawerDescription>

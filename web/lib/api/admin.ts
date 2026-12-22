@@ -66,6 +66,8 @@ export type ResetPasswordResult = {
 }
 
 export type AdminRole = {
+  assignable?: boolean
+  canEditPermissions?: boolean
   id: number
   name: string
   code: string
@@ -82,6 +84,7 @@ export type CreateAdminRolePayload = {
 }
 
 export type AdminPermission = {
+  canGrant?: boolean
   id: number
   name: string
   code: string

@@ -396,7 +396,8 @@ func (s *authService) loadUserPermissionCodes(tx *gorm.DB, userID int64) ([]stri
 		Select("DISTINCT p.code").
 		Joins("JOIN t_role_permission AS rp ON rp.permission_id = p.id").
 		Joins("JOIN t_user_role AS ur ON ur.role_id = rp.role_id").
-		Where("ur.user_id = ?", userID).
+		Joins("JOIN t_role AS r ON r.id = ur.role_id").
+		Where("ur.user_id = ? AND r.status = ?", userID, enums.StatusOk).
 		Where("p.status = ?", enums.StatusOk)
 	if err := db.Scan(&permissionRows).Error; err != nil {
 		return nil, err
@@ -415,6 +416,7 @@ func (s *authService) loadUserPermissionCodes(tx *gorm.DB, userID int64) ([]stri
 		Table("t_user_permission AS up").
 		Select("p.code, up.effect").
 		Joins("JOIN t_permission AS p ON p.id = up.permission_id").
+		Where("p.status = ?", enums.StatusOk).
 		Where("up.user_id = ? AND (up.expired_at IS NULL OR up.expired_at > ?)", userID, time.Now()).
 		Scan(&overrideRows).Error; err != nil {
 		return nil, err
@@ -429,7 +431,9 @@ func (s *authService) loadUserPermissionCodes(tx *gorm.DB, userID int64) ([]stri
 			delete(permissionSet, override.Code)
 			continue
 		}
-		permissionSet[override.Code] = true
+		if override.Effect > 0 {
+			permissionSet[override.Code] = true
+		}
 	}
 
 	permissionCodes = permissionCodes[:0]
@@ -541,4 +545,13 @@ func randomToken(prefix string) (string, error) {
 		return "", err
 	}
 	return prefix + hex.EncodeToString(buf), nil
+}
+
+func (s *authService) stillAuthorized(principal *dto.AuthPrincipal) bool {
+	user := UserService.Get(principal.UserID)
+	if user == nil || user.Status != enums.StatusOk || user.DeletedAt != nil {
+		return false
+	}
+	roles, permissions, err := s.loadUserAuthScope(sqls.DB(), user.ID)
+	return err == nil && slices.Equal(roles, principal.Roles) && slices.Equal(permissions, principal.Permissions)
 }

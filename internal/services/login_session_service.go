@@ -9,6 +9,7 @@ import (
 	"agent-desk/internal/pkg/httpx/params"
 
 	"github.com/mlogclub/simple/sqls"
+	"gorm.io/gorm"
 )
 
 var LoginSessionService = newLoginSessionService()
@@ -83,8 +84,12 @@ func (s *loginSessionService) Revoke(id int64, operatorID int64, operatorName st
 }
 
 func (s *loginSessionService) RevokeByUser(userID int64, operatorID int64, operatorName string) error {
+	return s.revokeByUser(sqls.DB(), userID, operatorID, operatorName)
+}
+
+func (s *loginSessionService) revokeByUser(db *gorm.DB, userID int64, operatorID int64, operatorName string) error {
 	now := time.Now()
-	return sqls.DB().Model(&models.LoginSession{}).
+	return db.Model(&models.LoginSession{}).
 		Where("user_id = ? AND revoked_at IS NULL", userID).
 		Updates(map[string]any{
 			"revoked_at":       now,

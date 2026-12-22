@@ -280,3 +280,9 @@ Compose uses [docker/agent-desk.yaml](docker/agent-desk.yaml) as the in-containe
 - Enterprise AI Agent application frameworks
 
 If you are looking for a customer support system centered on AI Agents rather than a simple LLM chat box, this project is designed for that purpose.
+
+### Role grant review for upgrades (#58)
+
+Before and after upgrading, have a super administrator run the [read-only grant inventory](scripts/review-grants.sql) in a trusted database client. Review custom roles, administrator assignments, members and personal overrides. Keep the output private. Existing grants are retained. Revoke unapproved grants and terminate affected login sessions. Confirm at least one active super administrator can sign in and manage permissions before upgrading.
+
+Managers can delegate only permissions inherited from enabled roles after personal denials. Personal allows cannot be delegated. They can assign support agents and team leads within that scope, but cannot reassign themselves. Only super administrators can sync permissions. Disabled roles no longer confer access. Scope changes disconnect affected dashboard sockets locally. Other replicas recheck on the next server heartbeat. Upgrade every replica.

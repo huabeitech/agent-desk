@@ -3,6 +3,7 @@ package services
 import (
 	"agent-desk/internal/models"
 	"agent-desk/internal/pkg/constants"
+	"agent-desk/internal/pkg/dto/response"
 	"agent-desk/internal/pkg/enums"
 	"testing"
 	"time"
@@ -42,7 +43,12 @@ func TestPermissionServiceSyncBuiltinPermissions(t *testing.T) {
 		t.Fatalf("create custom role permission: %v", err)
 	}
 
-	first, err := PermissionService.SyncBuiltinPermissions()
+	sync := func() (*response.PermissionSyncResponse, error) {
+		result := &response.PermissionSyncResponse{}
+		err := sqls.WithTransaction(func(ctx *sqls.TxContext) error { return PermissionService.syncBuiltinPermissions(ctx, result) })
+		return result, err
+	}
+	first, err := sync()
 	if err != nil {
 		t.Fatalf("first sync: %v", err)
 	}
@@ -58,7 +64,7 @@ func TestPermissionServiceSyncBuiltinPermissions(t *testing.T) {
 		t.Fatalf("role permissions added=%d want=%d", first.RolePermissionsAdded, wantRolePermissions)
 	}
 
-	second, err := PermissionService.SyncBuiltinPermissions()
+	second, err := sync()
 	if err != nil {
 		t.Fatalf("second sync: %v", err)
 	}

@@ -24,15 +24,22 @@ func RoleAnyList(ctx *gin.Context) {
 		params.QueryFilter{ParamName: "code", Op: params.Like},
 	).Asc("sort_no").Desc("id")
 	list, paging := services.RoleService.FindPageByCnd(cnd)
+	scope, err := services.CurrentGrantScope(services.AuthService.GetAuthPrincipal(ctx))
+	if err != nil {
+		httpx.WriteJSON(ctx, err)
+		return
+	}
 	results := make([]response.RoleResponse, 0, len(list))
 	for _, item := range list {
 		results = append(results, response.RoleResponse{
-			ID:       item.ID,
-			Name:     item.Name,
-			Code:     item.Code,
-			Status:   item.Status,
-			IsSystem: item.IsSystem,
-			SortNo:   item.SortNo,
+			Assignable:         scope.Assignable(item.ID),
+			CanEditPermissions: scope.CanEditPermissions(item.ID),
+			ID:                 item.ID,
+			Name:               item.Name,
+			Code:               item.Code,
+			Status:             item.Status,
+			IsSystem:           item.IsSystem,
+			SortNo:             item.SortNo,
 		})
 	}
 	httpx.WriteJSON(ctx, &web.PageResult{Results: results, Page: paging})
@@ -45,15 +52,22 @@ func RoleGetList_all(ctx *gin.Context) {
 	}
 
 	list := services.RoleService.Find(sqls.NewCnd().Asc("sort_no").Desc("id"))
+	scope, err := services.CurrentGrantScope(services.AuthService.GetAuthPrincipal(ctx))
+	if err != nil {
+		httpx.WriteJSON(ctx, err)
+		return
+	}
 	results := make([]response.RoleResponse, 0, len(list))
 	for _, item := range list {
 		results = append(results, response.RoleResponse{
-			ID:       item.ID,
-			Name:     item.Name,
-			Code:     item.Code,
-			Status:   item.Status,
-			IsSystem: item.IsSystem,
-			SortNo:   item.SortNo,
+			Assignable:         scope.Assignable(item.ID),
+			CanEditPermissions: scope.CanEditPermissions(item.ID),
+			ID:                 item.ID,
+			Name:               item.Name,
+			Code:               item.Code,
+			Status:             item.Status,
+			IsSystem:           item.IsSystem,
+			SortNo:             item.SortNo,
 		})
 	}
 	httpx.WriteJSON(ctx, results)
@@ -141,7 +155,8 @@ func RolePostUpdate(ctx *gin.Context) {
 }
 
 func RolePostDelete(ctx *gin.Context) {
-	if _, err := services.AuthService.RequirePermission(ctx, constants.PermissionRoleDelete); err != nil {
+	operator, err := services.AuthService.RequirePermission(ctx, constants.PermissionRoleDelete)
+	if err != nil {
 		httpx.WriteJSON(ctx, err)
 		return
 	}
@@ -151,7 +166,7 @@ func RolePostDelete(ctx *gin.Context) {
 		httpx.WriteJSON(ctx, err)
 		return
 	}
-	if err := services.RoleService.DeleteRole(req.ID); err != nil {
+	if err := services.RoleService.DeleteRole(req.ID, operator); err != nil {
 		httpx.WriteJSON(ctx, err)
 		return
 	}
@@ -197,6 +212,10 @@ func RolePostAssign_permission(ctx *gin.Context) {
 }
 
 func RolePostUpdate_sort(ctx *gin.Context) {
+	if _, err := services.AuthService.RequirePermission(ctx, constants.PermissionRoleUpdate); err != nil {
+		httpx.WriteJSON(ctx, err)
+		return
+	}
 	var ids []int64
 	if err := params.ReadJSON(ctx, &ids); err != nil {
 		httpx.WriteJSON(ctx, err)

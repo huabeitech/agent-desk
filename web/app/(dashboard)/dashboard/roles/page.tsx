@@ -152,9 +152,9 @@ function SortableRoleRow({
           variant="outline"
           size="sm"
           onClick={() => onAssignPermissions(item)}
-          disabled={disabled || actionLoading}
+          disabled={disabled || actionLoading || !item.canEditPermissions}
         >
-          {actionLoading ? t("role.processing") : t("role.assignPermissions")}
+          {!item.canEditPermissions ? t("role.readOnly") : actionLoading ? t("role.processing") : t("role.assignPermissions")}
         </Button>
       </TableCell>
     </TableRow>

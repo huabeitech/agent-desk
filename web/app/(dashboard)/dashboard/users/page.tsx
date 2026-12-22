@@ -1,5 +1,8 @@
 "use client"
 
+import { useAuth } from "@/components/auth-provider"
+import { DASHBOARD_ROLE_SUPER_ADMIN } from "@/lib/navigation"
+
 import { type KeyboardEvent, useCallback, useMemo, useState } from "react"
 import {
   KeyRoundIcon,
@@ -66,6 +69,8 @@ import {
 } from "@/components/ui/table"
 
 export default function DashboardUsersPage() {
+  const { session } = useAuth()
+  const isSuper = session?.roles.includes(DASHBOARD_ROLE_SUPER_ADMIN)
   const t = useI18n()
   const { locale } = useAppLocale()
   const [creatingOpen, setCreatingOpen] = useState(false)
@@ -138,7 +143,11 @@ export default function DashboardUsersPage() {
         fetchRoleListAll(),
         fetchUserDetail(user.id),
       ])
-      setAssignRoleOptions(roles)
+      const available = roles.filter((role) => role.assignable)
+      if (userDetail.roles?.some((role) => !available.some((option) => option.id === role.id))) {
+        throw new Error(t("role.outsideScope"))
+      }
+      setAssignRoleOptions(available)
       setAssignRoleIds((userDetail.roles || []).map((role) => role.id))
     } catch (error) {
       setAssigningRolesUser(null)
@@ -421,7 +430,12 @@ export default function DashboardUsersPage() {
                           <DropdownMenuContent align="end" className="w-40 min-w-40">
                             <DropdownMenuItem
                               onClick={() => void openAssignRolesDrawer(item)}
-                              disabled={actionLoadingId === item.id}
+                              disabled={
+                                actionLoadingId === item.id ||
+                                !session?.permissions.includes("user.assignRole") ||
+                                (!isSuper && (session.user.id === item.id ||
+                                  item.roles?.some((role) => role.code === DASHBOARD_ROLE_SUPER_ADMIN || role.code === "admin")))
+                              }
                             >
                               <ShieldIcon />
                               {actionLoadingId === item.id
