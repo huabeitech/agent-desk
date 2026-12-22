@@ -57,7 +57,6 @@ func main() {
 		codegen.GetGenerateStruct(&models.AgentTeamSchedule{}),
 		codegen.GetGenerateStruct(&models.AIConfig{}),
 		codegen.GetGenerateStruct(&models.SkillDefinition{}),
-		codegen.GetGenerateStruct(&models.SystemConfig{}),
 	)
 
 }

@@ -26,18 +26,6 @@ export default function nextConfig(phase: string): NextConfig {
     async rewrites() {
       return [
         {
-          source: "/support/docs/:slug+",
-          destination: "/support/docs",
-        },
-        {
-          source: "/support/community/posts/:id(\\d+)",
-          destination: "/support/community/posts/detail?id=:id",
-        },
-        {
-          source: "/support/community/categories/:slug",
-          destination: "/support/community/categories?category=:slug",
-        },
-        {
           source: "/api/:path*",
           destination: `${backendBaseUrl}/api/:path*`,
         },

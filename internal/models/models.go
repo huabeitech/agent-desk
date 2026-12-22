@@ -57,12 +57,6 @@ var Models = []any{
 	&KnowledgeRetrieveLog{},
 	&KnowledgeRetrieveHit{},
 	&KnowledgeFeedback{},
-	&DocPage{},
-	&Category{},
-	&Post{},
-	&Comment{},
-	&Reaction{},
-	&CommentReport{},
 	&SkillDefinition{},
 	&AgentRevision{},
 	&AgentRun{},
@@ -76,7 +70,6 @@ var Models = []any{
 	&AIWorkflowRun{},
 	&AIWorkflowNodeRun{},
 	&ConversationInterrupt{},
-	&SystemConfig{},
 }
 
 // AgentToolInvocation persists the idempotency boundary for a business tool.
@@ -103,18 +96,6 @@ type Migration struct {
 	RetryCount int    `gorm:"type:int;not null;default:0"`
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
-}
-
-// SystemConfig 运营侧系统配置项；具体有哪些 config_key 由业务代码约定，表内一行一项。
-type SystemConfig struct {
-	ID          int64        `gorm:"primaryKey;autoIncrement"`
-	ConfigKey   string       `gorm:"column:config_key;type:varchar(128);not null;uniqueIndex:uk_system_config_group_key"`
-	ConfigValue string       `gorm:"column:config_value;type:text;not null"`
-	GroupCode   string       `gorm:"column:group_code;type:varchar(64);not null;default:'';index;uniqueIndex:uk_system_config_group_key"`
-	Title       string       `gorm:"type:varchar(200);not null;default:''"`
-	Description string       `gorm:"type:text"`
-	Status      enums.Status `gorm:"type:int;not null;default:0;index"`
-	AuditFields
 }
 
 // TicketNoSequence 工单号日序列表。
@@ -959,95 +940,6 @@ type KnowledgeChunk struct {
 	VectorID        string       `gorm:"type:varchar(100);not null;default:'';index"` // VectorID 为向量库中的point ID。
 	CreatedAt       time.Time    `gorm:"not null;index"`
 	UpdatedAt       time.Time    `gorm:"not null;index"`
-}
-
-// DocPage is both a document-center navigation node and a content page.
-type DocPage struct {
-	ID                        int64               `gorm:"primaryKey;autoIncrement"`
-	ParentID                  int64               `gorm:"type:bigint;not null;default:0;index;uniqueIndex:idx_doc_page_parent_slug"`
-	Title                     string              `gorm:"type:varchar(255);not null;default:'';index"`
-	Slug                      string              `gorm:"type:varchar(160);not null;default:'';uniqueIndex:idx_doc_page_parent_slug"`
-	Summary                   string              `gorm:"type:text"`
-	ContentType               string              `gorm:"type:varchar(20);not null;default:'markdown'"`
-	Content                   string              `gorm:"type:text"`
-	CoverURL                  string              `gorm:"type:varchar(255);not null;default:''"`
-	TagsJSON                  string              `gorm:"type:text"`
-	Status                    enums.DocPageStatus `gorm:"type:varchar(20);not null;default:'draft';index"`
-	SortNo                    int                 `gorm:"type:int;not null;default:0;index"`
-	ViewCount                 int64               `gorm:"type:bigint;not null;default:0"`
-	HelpfulCount              int64               `gorm:"type:bigint;not null;default:0"`
-	UnhelpfulCount            int64               `gorm:"type:bigint;not null;default:0"`
-	PublishedAt               *time.Time          `gorm:"index"`
-	SyncedKnowledgeDocumentID int64               `gorm:"type:bigint;not null;default:0;index"`
-	Remark                    string              `gorm:"type:text"`
-	AuditFields
-}
-
-// Category groups public FAQ community posts.
-type Category struct {
-	ID          int64        `gorm:"primaryKey;autoIncrement"`
-	Name        string       `gorm:"type:varchar(100);not null;default:'';index"`
-	Slug        string       `gorm:"type:varchar(120);not null;default:'';uniqueIndex"`
-	Description string       `gorm:"type:text"`
-	SortNo      int          `gorm:"type:int;not null;default:0;index"`
-	Status      enums.Status `gorm:"type:int;not null;default:0;index"`
-	Remark      string       `gorm:"type:text"`
-	AuditFields
-}
-
-// Post is a logged-in-customer post in the public FAQ community.
-type Post struct {
-	ID                  int64                   `gorm:"primaryKey;autoIncrement"`
-	CategoryID          int64                   `gorm:"type:bigint;not null;default:0;index"`
-	UserID              int64                   `gorm:"type:bigint;not null;index"`
-	Title               string                  `gorm:"type:varchar(255);not null;default:'';index"`
-	ContentType         string                  `gorm:"type:varchar(20);not null;default:'markdown'"`
-	Content             string                  `gorm:"type:text"`
-	TagsJSON            string                  `gorm:"type:text"`
-	Status              enums.PostStatus        `gorm:"type:varchar(20);not null;default:'normal';index"`
-	AcceptedCommentID   int64                   `gorm:"type:bigint;not null;default:0;index"`
-	CommentCount        int64                   `gorm:"type:bigint;not null;default:0"`
-	ReactionCount       int64                   `gorm:"type:bigint;not null;default:0"`
-	ViewCount           int64                   `gorm:"type:bigint;not null;default:0"`
-	LastCommentedAt     *time.Time              `gorm:"index"`
-	LastCommentUserType enums.CommentAuthorType `gorm:"type:varchar(20);not null;default:''"`
-	LastCommentUserID   int64                   `gorm:"type:bigint;not null;default:0"`
-	AuditFields
-}
-
-// Comment is a comment from either a customer or a backend user.
-type Comment struct {
-	ID            int64                   `gorm:"primaryKey;autoIncrement"`
-	PostID        int64                   `gorm:"type:bigint;not null;index"`
-	ParentID      int64                   `gorm:"type:bigint;not null;default:0;index"`
-	AuthorType    enums.CommentAuthorType `gorm:"type:varchar(20);not null;default:'customer';index"`
-	AuthorID      int64                   `gorm:"type:bigint;not null;index"`
-	ContentType   string                  `gorm:"type:varchar(20);not null;default:'markdown'"`
-	Content       string                  `gorm:"type:text"`
-	Status        enums.CommentStatus     `gorm:"type:varchar(20);not null;default:'normal';index"`
-	ReactionCount int64                   `gorm:"type:bigint;not null;default:0"`
-	ReplyCount    int64                   `gorm:"type:bigint;not null;default:0"`
-	ReportCount   int64                   `gorm:"type:bigint;not null;default:0"`
-	IsAccepted    bool                    `gorm:"not null;default:false;index"`
-	AuditFields
-}
-
-type Reaction struct {
-	ID           int64                `gorm:"primaryKey;autoIncrement"`
-	TargetType   enums.ReactionTarget `gorm:"type:varchar(20);not null;index;uniqueIndex:uk_reaction"`
-	TargetID     int64                `gorm:"type:bigint;not null;index;uniqueIndex:uk_reaction"`
-	UserID       int64                `gorm:"type:bigint;not null;index;uniqueIndex:uk_reaction"`
-	ReactionType enums.ReactionType   `gorm:"type:varchar(20);not null;default:'like';uniqueIndex:uk_reaction"`
-	CreatedAt    time.Time            `gorm:"not null;index"`
-	UpdatedAt    time.Time            `gorm:"not null;index"`
-}
-
-type CommentReport struct {
-	ID        int64     `gorm:"primaryKey;autoIncrement"`
-	CommentID int64     `gorm:"type:bigint;not null;index;uniqueIndex:uk_comment_report"`
-	UserID    int64     `gorm:"type:bigint;not null;index;uniqueIndex:uk_comment_report"`
-	Reason    string    `gorm:"type:varchar(255);not null;default:''"`
-	CreatedAt time.Time `gorm:"type:datetime;not null;index"`
 }
 
 // KnowledgeRetrieveLog 检索日志表。

@@ -278,11 +278,12 @@ func TestNewServerSeparatesAPIStaticAndSPA(t *testing.T) {
 		contentType string
 	}{
 		{path: "/api/not-exists", wantStatus: http.StatusNotFound, contentType: "application/json"},
+		{path: "/api/support/config", wantStatus: http.StatusNotFound, contentType: "application/json"},
+		{path: "/api/support/doc-page/list", wantStatus: http.StatusNotFound, contentType: "application/json"},
+		{path: "/api/support/community/posts/list", wantStatus: http.StatusNotFound, contentType: "application/json"},
+		{path: "/support/chat", wantStatus: http.StatusOK, contentType: "text/html"},
+		{path: "/support/demo", wantStatus: http.StatusOK, contentType: "text/html"},
 		{path: "/dashboard/not-exists", wantStatus: http.StatusOK, contentType: "text/html"},
-		{path: "/support/docs/runtime-authored-slug", wantStatus: http.StatusOK, contentType: "text/html"},
-		{path: "/support/community/posts/12345", wantStatus: http.StatusOK, contentType: "text/html"},
-		{path: "/support/community/categories/product", wantStatus: http.StatusOK, contentType: "text/html"},
-		{path: "/support/community/posts/new", wantStatus: http.StatusOK, contentType: "text/html"},
 	}
 
 	for _, tt := range tests {

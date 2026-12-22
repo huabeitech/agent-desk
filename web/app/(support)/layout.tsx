@@ -4,7 +4,6 @@ import Script from "next/script"
 
 import { ImageLightboxProvider } from "@/components/image-lightbox"
 import { ConfirmProvider } from "@/components/confirm-provider"
-import { SupportAuthProvider } from "@/app/(support)/support/_components/support-auth-provider"
 import { ThemeProvider } from "@/components/theme-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "@/components/ui/sonner"
@@ -12,7 +11,6 @@ import { AppI18nProvider } from "@/i18n/provider"
 import { themeInitializerScript } from "@/lib/theme"
 
 import "./support.css"
-import "md-editor-rt/lib/style.css"
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -25,8 +23,8 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "AgentDesk Support",
-  description: "AgentDesk Support Center",
+  title: "AgentDesk Chat",
+  description: "AgentDesk Chat",
 }
 
 export default function SupportRootLayout({
@@ -44,16 +42,14 @@ export default function SupportRootLayout({
         </Script>
         <AppI18nProvider>
           <ThemeProvider>
-            <SupportAuthProvider>
-              <ConfirmProvider>
-                <ImageLightboxProvider>
-                  <TooltipProvider>
-                    {children}
-                    <Toaster position="top-center" richColors />
-                  </TooltipProvider>
-                </ImageLightboxProvider>
-              </ConfirmProvider>
-            </SupportAuthProvider>
+            <ConfirmProvider>
+              <ImageLightboxProvider>
+                <TooltipProvider>
+                  {children}
+                  <Toaster position="top-center" richColors />
+                </TooltipProvider>
+              </ImageLightboxProvider>
+            </ConfirmProvider>
           </ThemeProvider>
         </AppI18nProvider>
       </body>
