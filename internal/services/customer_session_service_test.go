@@ -83,6 +83,9 @@ func TestWebCustomerSessionLifecycle(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if verified.ExternalUser.ChannelID != channel.ID || verified.ExternalUser.CustomerID != customerID {
+				t.Fatal("verified session lost its channel or customer")
+			}
 			if !verified.Refreshed || verified.ExternalUser.ExternalSource != source || verified.ExternalUser.ExternalID != id {
 				t.Fatal("renewal did not preserve identity")
 			}

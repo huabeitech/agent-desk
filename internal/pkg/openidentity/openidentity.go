@@ -16,6 +16,9 @@ import (
 
 // ExternalUser 外部访客身份（IM 客户），与站内 AuthPrincipal 区分。
 type ExternalUser struct {
+	// Set only after verifying a web customer session. Other inbound adapters resolve their own channel.
+	ChannelID      int64                `json:"-"`
+	CustomerID     int64                `json:"-"`
 	ExternalSource enums.ExternalSource `json:"externalSource"`
 	ExternalID     string               `json:"externalId"`
 	ExternalName   string               `json:"externalName"`

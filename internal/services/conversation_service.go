@@ -85,22 +85,10 @@ func (s *conversationService) Updates(id int64, columns map[string]interface{}) 
 	return repositories.ConversationRepository.Updates(sqls.DB(), id, columns)
 }
 
-func (s *conversationService) getLatestNotFinishedByCustomerID(db *gorm.DB, customerID int64) *models.Conversation {
-	if customerID <= 0 {
-		return nil
-	}
-	cnd := sqls.NewCnd()
-	cnd.Eq("customer_id", customerID)
-	cnd.In("status", []enums.IMConversationStatus{
-		enums.IMConversationStatusAIServing,
-		enums.IMConversationStatusPending,
-		enums.IMConversationStatusActive,
-	})
-	cnd.Desc("id")
-	return repositories.ConversationRepository.FindOne(db, cnd)
-}
-
 func (s *conversationService) Create(externalUser openidentity.ExternalUser, channelID, aiAgentID int64) (*models.Conversation, error) {
+	if externalUser.ChannelID != 0 && externalUser.ChannelID != channelID {
+		return nil, errorsx.UnauthorizedI18n("error.e0161")
+	}
 	aiAgent := AIAgentService.Get(aiAgentID)
 	if aiAgent == nil || aiAgent.Status != enums.StatusOk {
 		return nil, errorsx.InvalidParamI18n("error.e0002")
@@ -115,7 +103,12 @@ func (s *conversationService) Create(externalUser openidentity.ExternalUser, cha
 			return err
 		}
 		customerName := s.getCustomerName(ctx.Tx, customerID)
-		if existing := s.getLatestNotFinishedByCustomerID(ctx.Tx, customerID); existing != nil {
+		existing, err := repositories.ConversationRepository.FindOpenForUpdate(ctx.Tx, customerID, channelID)
+		if err != nil {
+			slog.Error("match open conversation failed", "customerId", customerID, "channelId", channelID, "error", err)
+			return errorsx.BusinessErrorI18n(1, "error.conversation.createFailed")
+		}
+		if existing != nil {
 			conversation = existing
 			if customerName != "" && existing.CustomerName != customerName {
 				if err := repositories.ConversationRepository.Updates(ctx.Tx, existing.ID, map[string]any{
@@ -667,6 +660,9 @@ func (s *conversationService) IsCustomerConversationOwner(conversation *models.C
 	if conversation == nil {
 		return false
 	}
+	if externalUser.ChannelID != 0 && externalUser.ChannelID != conversation.ChannelID {
+		return false
+	}
 	extID := strings.TrimSpace(externalUser.ExternalID)
 	if extID == "" || strings.TrimSpace(string(externalUser.ExternalSource)) == "" || conversation.CustomerID <= 0 {
 		return false
@@ -782,38 +778,6 @@ func (s *conversationService) LinkConversationCustomer(conversationID, customerI
 		WsService.PublishConversationChanged(updated, enums.IMRealtimeEventConversationUpdated)
 	}
 	return nil
-}
-
-func (s *conversationService) GetConversationExternalIdentity(conversation *models.Conversation) *models.CustomerIdentity {
-	if conversation == nil || conversation.CustomerID <= 0 {
-		return nil
-	}
-	identities := repositories.CustomerIdentityRepository.FindByCustomerID(sqls.DB(), conversation.CustomerID)
-	if len(identities) == 0 {
-		return nil
-	}
-	if channel := ChannelService.Get(conversation.ChannelID); channel != nil {
-		expected := externalSourceForChannelType(channel.ChannelType)
-		if strings.TrimSpace(string(expected)) != "" {
-			for i := range identities {
-				if identities[i].ExternalSource == expected {
-					return &identities[i]
-				}
-			}
-		}
-	}
-	return &identities[0]
-}
-
-func externalSourceForChannelType(channelType string) enums.ExternalSource {
-	switch strings.TrimSpace(channelType) {
-	case enums.ChannelTypeWxWorkKF:
-		return enums.ExternalSourceWxWorkKF
-	case enums.ChannelTypeWeb:
-		return enums.ExternalSourceGuest
-	default:
-		return ""
-	}
 }
 
 func (s *conversationService) canLinkConversationCustomer(conv *models.Conversation, operator *dto.AuthPrincipal) bool {

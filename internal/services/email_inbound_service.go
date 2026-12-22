@@ -128,13 +128,13 @@ func (s *emailInboundService) processInboundItem(ctx context.Context, channel *m
 	ticketID := s.extractTicketID(item.Subject)
 	if ticketID > 0 {
 		existing := ConversationService.Get(ticketID)
-		if existing != nil && existing.Status != enums.IMConversationStatusClosed {
+		if existing != nil && existing.ChannelID == channel.ID && existing.Status != enums.IMConversationStatusClosed {
 			conversation = existing
 		}
 	}
 
 	if conversation == nil && item.InReplyTo != "" {
-		conversation = s.findConversationByInReplyTo(item.InReplyTo)
+		conversation = s.findConversationByInReplyTo(channel.ID, item.InReplyTo)
 	}
 
 	// If no existing thread matched, create or match via standard ConversationService
@@ -203,7 +203,7 @@ func (s *emailInboundService) extractTicketID(subject string) int64 {
 	return 0
 }
 
-func (s *emailInboundService) findConversationByInReplyTo(inReplyTo string) *models.Conversation {
+func (s *emailInboundService) findConversationByInReplyTo(channelID int64, inReplyTo string) *models.Conversation {
 	inReplyTo = strings.TrimSpace(inReplyTo)
 	if inReplyTo == "" {
 		return nil
@@ -215,7 +215,7 @@ func (s *emailInboundService) findConversationByInReplyTo(inReplyTo string) *mod
 		Desc("id"))
 	if msg != nil && msg.ConversationID > 0 {
 		conv := ConversationService.Get(msg.ConversationID)
-		if conv != nil && conv.Status != enums.IMConversationStatusClosed {
+		if conv != nil && conv.ChannelID == channelID && conv.Status != enums.IMConversationStatusClosed {
 			return conv
 		}
 	}

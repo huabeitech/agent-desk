@@ -193,18 +193,23 @@ function isCustomerSessionValid(
   return parseExpiresAt(session.expiresAt) > Date.now() + 5000
 }
 
+function customerSessionKey(channelId: string) {
+  return `${CUSTOMER_SESSION_STORAGE_KEY}:${channelId}`
+}
+
 export function readCustomerSession(): ImCustomerSession | null {
   if (typeof window === "undefined") {
     return null
   }
-  const raw = window.sessionStorage.getItem(CUSTOMER_SESSION_STORAGE_KEY)
+  const key = customerSessionKey(getRuntimeImConfig().channelId)
+  const raw = window.sessionStorage.getItem(key)
   if (!raw) {
     return null
   }
   try {
     return JSON.parse(raw) as ImCustomerSession
   } catch {
-    window.sessionStorage.removeItem(CUSTOMER_SESSION_STORAGE_KEY)
+    window.sessionStorage.removeItem(key)
     return null
   }
 }
@@ -213,7 +218,7 @@ function writeCustomerSession(session: ImCustomerSession) {
   if (typeof window === "undefined") {
     return
   }
-  window.sessionStorage.setItem(CUSTOMER_SESSION_STORAGE_KEY, JSON.stringify(session))
+  window.sessionStorage.setItem(customerSessionKey(session.channelId), JSON.stringify(session))
 }
 
 export function getCustomerSessionToken() {
