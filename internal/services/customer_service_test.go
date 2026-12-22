@@ -75,12 +75,12 @@ func TestEnsureExternalCustomerUpdatesNameFromExternalIdentity(t *testing.T) {
 	}
 }
 
-func TestEnsureExternalCustomerLinksSupportUserProfile(t *testing.T) {
+func TestEnsureExternalCustomerPreservesLegacyCustomerProfile(t *testing.T) {
 	db := setupCustomerServiceTestDB(t)
-	email := "support-user@example.com"
+	email := "local-account@example.com"
 	user := models.User{
-		Username: "support-user",
-		Nickname: "支持中心用户",
+		Username: "local-account",
+		Nickname: "Legacy customer",
 		Email:    &email,
 		Status:   enums.StatusOk,
 	}
@@ -88,12 +88,20 @@ func TestEnsureExternalCustomerLinksSupportUserProfile(t *testing.T) {
 		t.Fatalf("create user: %v", err)
 	}
 
+	original := models.Customer{UserID: user.ID, PrimaryEmail: "customer@example.com", Status: enums.StatusOk}
+	if err := db.Create(&original).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&models.CustomerIdentity{CustomerID: original.ID, ExternalSource: enums.ExternalSourceUser, ExternalID: strconv.FormatInt(user.ID, 10), Status: enums.StatusOk}).Error; err != nil {
+		t.Fatal(err)
+	}
+
 	var customerID int64
 	if err := sqls.WithTransaction(func(ctx *sqls.TxContext) error {
 		id, err := services.CustomerService.EnsureExternalCustomer(ctx, openidentity.ExternalUser{
 			ExternalSource: enums.ExternalSourceUser,
 			ExternalID:     strconv.FormatInt(user.ID, 10),
-			ExternalName:   "支持中心用户",
+			ExternalName:   "Legacy customer",
 		})
 		customerID = id
 		return err
@@ -105,14 +113,17 @@ func TestEnsureExternalCustomerLinksSupportUserProfile(t *testing.T) {
 	if customer == nil {
 		t.Fatal("customer not found")
 	}
+	if customer.ID != original.ID {
+		t.Fatal("existing customer was replaced")
+	}
 	if customer.UserID != user.ID {
 		t.Fatalf("customer.UserID = %d, want %d", customer.UserID, user.ID)
 	}
-	if customer.Name != "支持中心用户" {
+	if customer.Name != "Legacy customer" {
 		t.Fatalf("customer.Name = %q", customer.Name)
 	}
-	if customer.PrimaryEmail != email {
-		t.Fatalf("customer.PrimaryEmail = %q, want %q", customer.PrimaryEmail, email)
+	if customer.PrimaryEmail != original.PrimaryEmail {
+		t.Fatalf("customer.PrimaryEmail = %q, want %q", customer.PrimaryEmail, original.PrimaryEmail)
 	}
 }
 

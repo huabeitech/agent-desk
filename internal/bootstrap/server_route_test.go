@@ -250,12 +250,12 @@ func TestNewServerPasswordLoginDisabled(t *testing.T) {
 }
 
 func TestNewServerSeparatesAPIStaticAndSPA(t *testing.T) {
-	for _, rootDir := range []string{"web/out", "../web/out", "../../web/out"} {
-		_ = os.MkdirAll(rootDir, 0o755)
-		_ = os.WriteFile(filepath.Join(rootDir, "index.html"), []byte("<html>spa</html>"), 0o644)
-		defer func(d string) {
-			_ = os.Remove(filepath.Join(d, "index.html"))
-		}(rootDir)
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll("web/out", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("web/out/index.html", []byte("<html>spa</html>"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 
 	config.SetCurrent(&config.Config{
