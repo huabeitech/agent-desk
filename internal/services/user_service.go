@@ -133,11 +133,14 @@ func (s *userService) CreateUser(req request.CreateUserRequest, operator *dto.Au
 		user.Nickname = username
 	}
 
-	err = sqls.WithTransaction(func(ctx *sqls.TxContext) error {
+	err = withGrantScope(operator, constants.PermissionUserCreate, func(ctx *sqls.TxContext, scope *GrantScope) error {
 		if err := repositories.UserRepository.Create(ctx.Tx, user); err != nil {
 			return err
 		}
-		return s.replaceUserRolesDB(ctx.Tx, user.ID, req.RoleIDs, operator)
+		if len(req.RoleIDs) == 0 {
+			return nil
+		}
+		return s.replaceUserRolesDB(ctx.Tx, scope, user.ID, req.RoleIDs, operator)
 	})
 	if err != nil {
 		return nil, "", err
@@ -164,7 +167,7 @@ func (s *userService) UpdateUser(req request.UpdateUserRequest, operator *dto.Au
 		}
 	}
 
-	return s.Updates(req.ID, map[string]any{
+	return s.manageUser(req.ID, operator, constants.PermissionUserUpdate, false, map[string]any{
 		"nickname":         strings.TrimSpace(req.Nickname),
 		"avatar":           strings.TrimSpace(req.Avatar),
 		"mobile":           mobile,
@@ -182,16 +185,13 @@ func (s *userService) DeleteUser(id int64, operator *dto.AuthPrincipal) error {
 		return errorsx.InvalidParamI18n("error.e0255")
 	}
 
-	if err := s.Updates(id, map[string]any{
+	return s.manageUser(id, operator, constants.PermissionUserDelete, true, map[string]any{
 		"status":           enums.StatusDisabled,
 		"deleted_at":       time.Now(),
 		"update_user_id":   operator.UserID,
 		"update_user_name": operator.Username,
 		"updated_at":       time.Now(),
-	}); err != nil {
-		return err
-	}
-	return LoginSessionService.RevokeByUser(id, operator.UserID, operator.Username)
+	})
 }
 
 func (s *userService) UpdateStatus(id int64, status int, operator *dto.AuthPrincipal) error {
@@ -202,18 +202,28 @@ func (s *userService) UpdateStatus(id int64, status int, operator *dto.AuthPrinc
 	if !slices.Contains(enums.StatusValues, enums.Status(status)) {
 		return errorsx.InvalidParamI18n("error.e0254")
 	}
-	if err := s.Updates(id, map[string]any{
+	return s.manageUser(id, operator, constants.PermissionUserUpdate, status != int(enums.StatusOk), map[string]any{
 		"status":           status,
 		"update_user_id":   operator.UserID,
 		"update_user_name": operator.Username,
 		"updated_at":       time.Now(),
-	}); err != nil {
-		return err
-	}
-	if status == int(enums.StatusDisabled) || status == int(enums.StatusDeleted) {
-		return LoginSessionService.RevokeByUser(id, operator.UserID, operator.Username)
-	}
-	return nil
+	})
+}
+
+func (s *userService) manageUser(id int64, operator *dto.AuthPrincipal, action constants.Permission, disable bool, columns map[string]any) error {
+	return withGrantScope(operator, action, func(ctx *sqls.TxContext, scope *GrantScope) error {
+		if err := scope.checkUser(ctx.Tx, id, disable); err != nil {
+			return err
+		}
+		if err := repositories.UserRepository.Updates(ctx.Tx, id, columns); err != nil {
+			return err
+		}
+		if disable || columns["password"] != nil {
+			disconnectAfterCommit(ctx, []int64{id})
+			return LoginSessionService.revokeByUser(ctx.Tx, id, operator.UserID, operator.Username)
+		}
+		return nil
+	})
 }
 
 func (s *userService) ResetPassword(userID int64, operator *dto.AuthPrincipal) (string, error) {
@@ -235,47 +245,24 @@ func (s *userService) ChangeOwnPassword(password string, operator *dto.AuthPrinc
 }
 
 func (s *userService) AssignRoles(userID int64, roleIDs []int64, operator *dto.AuthPrincipal) error {
-	user := s.Get(userID)
-	if user == nil || user.DeletedAt != nil {
-		return errorsx.InvalidParamI18n("error.e0255")
-	}
-	if err := s.replaceUserRoles(userID, roleIDs, operator); err != nil {
-		return err
-	}
-	return LoginSessionService.RevokeByUser(userID, operator.UserID, operator.Username)
-}
-
-func (s *userService) replaceUserRoles(userID int64, roleIDs []int64, operator *dto.AuthPrincipal) error {
-	return sqls.WithTransaction(func(ctx *sqls.TxContext) error {
-		return s.replaceUserRolesDB(ctx.Tx, userID, roleIDs, operator)
+	return withGrantScope(operator, constants.PermissionUserAssignRole, func(ctx *sqls.TxContext, scope *GrantScope) error {
+		if err := s.replaceUserRolesDB(ctx.Tx, scope, userID, roleIDs, operator); err != nil {
+			return err
+		}
+		disconnectAfterCommit(ctx, []int64{userID})
+		return LoginSessionService.revokeByUser(ctx.Tx, userID, operator.UserID, operator.Username)
 	})
 }
 
-func (s *userService) replaceUserRolesDB(db *gorm.DB, userID int64, roleIDs []int64, operator *dto.AuthPrincipal) error {
-	if err := db.Where("user_id = ?", userID).Delete(&models.UserRole{}).Error; err != nil {
+func (s *userService) replaceUserRolesDB(db *gorm.DB, scope *GrantScope, userID int64, roleIDs []int64, operator *dto.AuthPrincipal) error {
+	if err := scope.checkAssignment(db, userID, roleIDs); err != nil {
 		return err
 	}
-	for _, roleID := range roleIDs {
-		role := RoleService.Get(roleID)
-		if role == nil {
-			return errorsx.InvalidParamI18n("error.e0305")
-		}
-		if role.Status != enums.StatusOk {
-			return errorsx.InvalidParamI18n("error.e0291")
-		}
-		if role.IsSystem && (operator == nil || !slices.Contains(operator.Roles, string(constants.RoleCodeSuperAdmin))) {
-			return errorsx.ForbiddenI18n("error.e0293")
-		}
-		relation := &models.UserRole{
-			UserID:      userID,
-			RoleID:      roleID,
-			AuditFields: utils.BuildAuditFields(operator),
-		}
-		if err := db.Create(relation).Error; err != nil {
-			return err
-		}
+	items := make([]models.UserRole, 0, len(roleIDs))
+	for _, id := range roleIDs {
+		items = append(items, models.UserRole{UserID: userID, RoleID: id, AuditFields: utils.BuildAuditFields(operator)})
 	}
-	return nil
+	return repositories.ReplaceUserRoles(db, userID, items)
 }
 
 func (s *userService) changePassword(userID int64, password string, operator *dto.AuthPrincipal) error {
@@ -283,17 +270,8 @@ func (s *userService) changePassword(userID int64, password string, operator *dt
 	if user == nil || user.DeletedAt != nil {
 		return errorsx.InvalidParamI18n("error.e0255")
 	}
-	if operator != nil && operator.UserID != userID && !slices.Contains(operator.Roles, string(constants.RoleCodeSuperAdmin)) {
-		var superAdminCount int64
-		if err := sqls.DB().Model(&models.UserRole{}).
-			Joins("JOIN t_role ON t_role.id = t_user_role.role_id").
-			Where("t_user_role.user_id = ? AND t_role.code = ?", userID, string(constants.RoleCodeSuperAdmin)).
-			Count(&superAdminCount).Error; err != nil {
-			return err
-		}
-		if superAdminCount > 0 {
-			return errorsx.ForbiddenI18n("error.e0293")
-		}
+	if operator == nil {
+		return grantDenied()
 	}
 	if strings.TrimSpace(password) == "" {
 		return errorsx.InvalidParamI18n("error.e0220")
@@ -304,12 +282,16 @@ func (s *userService) changePassword(userID int64, password string, operator *dt
 		return err
 	}
 	now := time.Now()
-	if err = s.Updates(userID, map[string]any{
+	columns := map[string]any{
 		"password":         string(passwordHash),
 		"update_user_id":   operator.UserID,
 		"update_user_name": operator.Username,
 		"updated_at":       now,
-	}); err != nil {
+	}
+	if operator.UserID != userID {
+		return s.manageUser(userID, operator, constants.PermissionUserUpdate, false, columns)
+	}
+	if err := s.Updates(userID, columns); err != nil {
 		return err
 	}
 	return LoginSessionService.RevokeByUser(userID, operator.UserID, operator.Username)

@@ -1,5 +1,8 @@
 "use client"
 
+import { useAuth } from "@/components/auth-provider"
+import { DASHBOARD_ROLE_SUPER_ADMIN } from "@/lib/navigation"
+
 import { useState } from "react"
 import { KeyRoundIcon, RouteIcon, SearchIcon, ShieldCheckIcon } from "lucide-react"
 import { toast } from "sonner"
@@ -14,6 +17,8 @@ import { useAppLocale, useI18n } from "@/i18n/provider"
 import { getPermissionDisplayName, getPermissionGroupName } from "@/lib/permission-i18n"
 
 export default function DashboardPermissionsPage() {
+  const { session } = useAuth()
+  const isSuper = session?.roles.includes(DASHBOARD_ROLE_SUPER_ADMIN)
   const t = useI18n()
   const { locale } = useAppLocale()
   const confirm = useConfirm()
@@ -81,12 +86,12 @@ export default function DashboardPermissionsPage() {
         },
       ]}
       fetchList={fetchPermissions}
-      renderToolbarActions={({ reload }) => (
+      renderToolbarActions={({ reload }) => isSuper && session?.permissions.includes("permission.sync") ? (
         <Button onClick={() => void handleSync(reload)} disabled={syncing}>
           <ShieldCheckIcon className={syncing ? "animate-pulse" : undefined} />
           {syncing ? t("permission.syncing") : t("permission.sync")}
         </Button>
-      )}
+      ) : null}
       getItemId={(item) => item.id}
       columns={[
         {

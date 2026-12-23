@@ -100,6 +100,12 @@ Default administrator account:
 
 > Before exposing the system to the public internet or a team environment, change the default administrator password and configure independent authentication, session, and model secrets.
 
+### Role grant review for upgrades (#58)
+
+Before and after upgrading, have a super administrator run the [read-only grant inventory](scripts/review-grants.sql) in a trusted database client. Review custom roles, administrator assignments, members and personal overrides. Keep the output private. Existing grants are retained. Revoke unapproved grants and terminate affected login sessions. Confirm at least one active super administrator can sign in and manage permissions before upgrading.
+
+Managers can delegate only permissions inherited from enabled roles after personal denials. Personal allows cannot be delegated. They can assign support agents and team leads within that scope, but cannot reassign themselves. Only super administrators can sync permissions. Disabled roles no longer confer access. Scope changes disconnect affected dashboard sockets locally. Other replicas recheck on the next server heartbeat. Upgrade every replica.
+
 ## One-Click Deploy
 
 [![Deploy on RepoCloud](https://d16t0pc4846x52.cloudfront.net/deploylobe.svg)](https://repocloud.io/details/AgentDesk/)

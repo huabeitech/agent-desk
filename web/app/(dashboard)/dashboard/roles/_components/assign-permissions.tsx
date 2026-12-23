@@ -156,7 +156,7 @@ function AssignPermissionsDrawerBody({
   }
 
   return (
-    <DrawerContent className="min-w-3xl">
+    <DrawerContent className="min-w-[min(100vw,48rem)]">
       <DrawerHeader>
         <DrawerTitle>{t("role.assignTitle")}</DrawerTitle>
         <DrawerDescription>
@@ -211,9 +211,10 @@ function AssignPermissionsDrawerBody({
                                 return (
                                   <label
                                     key={permission.id}
-                                    className="flex cursor-pointer items-start gap-3 rounded-lg border border-transparent px-3 py-2 hover:bg-muted/50"
+                                    className="flex cursor-pointer items-start gap-3 rounded-lg border border-transparent px-3 py-2 hover:bg-muted/50 has-disabled:cursor-not-allowed"
                                   >
                                     <Checkbox
+                                      disabled={!permission.canGrant}
                                       checked={checked}
                                       onCheckedChange={(nextChecked) => {
                                         if (nextChecked) {
@@ -231,7 +232,7 @@ function AssignPermissionsDrawerBody({
                                         );
                                       }}
                                     />
-                                    <div className="min-w-0 flex-1">
+                                    <div className="min-w-0 flex-1 wrap-anywhere">
                                       <div className="font-medium">
                                         {getPermissionDisplayName(permission.code, permission.name, locale)}
                                       </div>
@@ -250,7 +251,7 @@ function AssignPermissionsDrawerBody({
                                           : "secondary"
                                       }
                                     >
-                                      {permission.status === 1
+                                      {!permission.canGrant && permission.status === 0 ? t("role.readOnly") : permission.status === 1
                                         ? t("status.disabled")
                                         : t("status.ok")}
                                     </Badge>

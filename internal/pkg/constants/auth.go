@@ -409,7 +409,7 @@ var RolePermissions = map[string][]Permission{
 	RoleCodeAdmin: {
 		PermissionUserView, PermissionUserCreate, PermissionUserUpdate, PermissionUserAssignRole,
 		PermissionRoleView, PermissionRoleCreate, PermissionRoleUpdate, PermissionRoleAssignPermission,
-		PermissionPermissionView, PermissionPermissionSync,
+		PermissionPermissionView,
 		PermissionSessionView, PermissionSessionRevoke,
 		PermissionConversationView, PermissionConversationAssign, PermissionConversationTransfer, PermissionConversationClose, PermissionConversationSend, PermissionConversationTag, PermissionConversationHandover, PermissionConversationRecycle, PermissionConversationLinkCustomer,
 		PermissionTicketView, PermissionTicketCreate, PermissionTicketUpdate, PermissionTicketAssign, PermissionTicketChangeStatus, PermissionTicketProgress,

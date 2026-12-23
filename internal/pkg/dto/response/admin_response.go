@@ -3,6 +3,7 @@ package response
 import "agent-desk/internal/pkg/enums"
 
 type PermissionResponse struct {
+	CanGrant  bool         `json:"canGrant"`
 	ID        int64        `json:"id"`
 	Name      string       `json:"name"`
 	Code      string       `json:"code"`
@@ -21,13 +22,15 @@ type PermissionSyncResponse struct {
 }
 
 type RoleResponse struct {
-	ID          int64        `json:"id"`
-	Name        string       `json:"name"`
-	Code        string       `json:"code"`
-	Status      enums.Status `json:"status"`
-	IsSystem    bool         `json:"isSystem"`
-	SortNo      int          `json:"sortNo"`
-	Permissions []string     `json:"permissions,omitempty"`
+	Assignable         bool         `json:"assignable"`
+	CanEditPermissions bool         `json:"canEditPermissions"`
+	ID                 int64        `json:"id"`
+	Name               string       `json:"name"`
+	Code               string       `json:"code"`
+	Status             enums.Status `json:"status"`
+	IsSystem           bool         `json:"isSystem"`
+	SortNo             int          `json:"sortNo"`
+	Permissions        []string     `json:"permissions,omitempty"`
 }
 
 type UserResponse struct {

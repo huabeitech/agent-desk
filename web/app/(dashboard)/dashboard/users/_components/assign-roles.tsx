@@ -137,7 +137,7 @@ function AssignRolesDrawerBody({
   }
 
   return (
-    <DrawerContent className="flex min-w-2xl flex-col overflow-hidden">
+    <DrawerContent className="flex min-w-[min(100vw,42rem)] flex-col overflow-hidden">
       <DrawerHeader>
         <DrawerTitle>{t("user.assignRoles")}</DrawerTitle>
       </DrawerHeader>

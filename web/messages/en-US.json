@@ -2449,6 +2449,8 @@
     "empty": "No matching permissions"
   },
   "role": {
+    "readOnly": "Read only",
+    "outsideScope": "This role is outside your management scope. Contact a super administrator.",
     "dragSort": "Drag to reorder {name}",
     "system": "System",
     "processing": "Working...",

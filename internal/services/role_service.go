@@ -106,13 +106,18 @@ func (s *roleService) UpdateRole(req request.UpdateRoleRequest, operator *dto.Au
 		return errorsx.InvalidParamI18n("error.e0305")
 	}
 	now := time.Now()
-	return s.Updates(req.ID, map[string]any{
-		"name":             strings.TrimSpace(req.Name),
-		"sort_no":          req.SortNo,
-		"remark":           strings.TrimSpace(req.Remark),
-		"update_user_id":   operator.UserID,
-		"update_user_name": operator.Username,
-		"updated_at":       now,
+	return withGrantScope(operator, constants.PermissionRoleUpdate, func(ctx *sqls.TxContext, scope *GrantScope) error {
+		if !scope.Manageable(req.ID) {
+			return grantDenied()
+		}
+		return repositories.RoleRepository.Updates(ctx.Tx, req.ID, map[string]any{
+			"name":             strings.TrimSpace(req.Name),
+			"sort_no":          req.SortNo,
+			"remark":           strings.TrimSpace(req.Remark),
+			"update_user_id":   operator.UserID,
+			"update_user_name": operator.Username,
+			"updated_at":       now,
+		})
 	})
 }
 
@@ -134,71 +139,60 @@ func (s *roleService) UpdateSort(ids []int64) error {
 	})
 }
 
-func (s *roleService) DeleteRole(id int64) error {
-	role := s.Get(id)
-	if role == nil {
-		return errorsx.InvalidParamI18n("error.e0305")
-	}
-	if role.IsSystem {
-		return errorsx.ForbiddenI18n("error.e0293")
-	}
-	if UserRoleService.Take("role_id = ?", id) != nil {
-		return errorsx.ForbiddenI18n("error.e0307")
-	}
-	s.Delete(id)
-	return nil
+func (s *roleService) DeleteRole(id int64, operator *dto.AuthPrincipal) error {
+	return withGrantScope(operator, constants.PermissionRoleDelete, func(ctx *sqls.TxContext, scope *GrantScope) error {
+		if !scope.Manageable(id) || scope.roles[id].IsSystem {
+			return grantDenied()
+		}
+		members, err := repositories.RoleMembers(ctx.Tx, id)
+		if err != nil {
+			return err
+		}
+		if len(members) > 0 {
+			return errorsx.ForbiddenI18n("error.e0307")
+		}
+		return repositories.RemoveRole(ctx.Tx, id)
+	})
 }
 
 func (s *roleService) UpdateStatus(id int64, status enums.Status, operator *dto.AuthPrincipal) error {
-	role := s.Get(id)
-	if role == nil {
-		return errorsx.InvalidParamI18n("error.e0305")
-	}
 	if !slices.Contains(enums.StatusValues, status) {
 		return errorsx.InvalidParamI18n("error.e0254")
 	}
-	if err := s.Updates(id, map[string]any{
-		"status":           status,
-		"update_user_id":   operator.UserID,
-		"update_user_name": operator.Username,
-		"updated_at":       time.Now(),
-	}); err != nil {
-		return err
-	}
-	return nil
+	return withGrantScope(operator, constants.PermissionRoleUpdate, func(ctx *sqls.TxContext, scope *GrantScope) error {
+		if !scope.Manageable(id) || scope.roles[id].Code == constants.RoleCodeSuperAdmin {
+			return grantDenied()
+		}
+		members, err := repositories.RoleMembers(ctx.Tx, id)
+		if err != nil {
+			return err
+		}
+		disconnectAfterCommit(ctx, members)
+		return repositories.RoleRepository.Updates(ctx.Tx, id, map[string]any{
+			"status": status, "update_user_id": operator.UserID, "update_user_name": operator.Username, "updated_at": time.Now(),
+		})
+	})
 }
 
 func (s *roleService) AssignPermissions(roleID int64, permissionIDs []int64, operator *dto.AuthPrincipal) error {
-	role := s.Get(roleID)
-	if role == nil {
-		return errorsx.InvalidParamI18n("error.e0305")
-	}
-	if role.IsSystem && (operator == nil || !slices.Contains(operator.Roles, string(constants.RoleCodeSuperAdmin))) {
-		return errorsx.ForbiddenI18n("error.e0293")
-	}
-
-	return s.replaceRolePermissions(roleID, permissionIDs, operator)
-}
-
-func (s *roleService) replaceRolePermissions(roleID int64, permissionIDs []int64, operator *dto.AuthPrincipal) error {
-	return sqls.WithTransaction(func(ctx *sqls.TxContext) error {
-		if err := ctx.Tx.Where("role_id = ?", roleID).Delete(&models.RolePermission{}).Error; err != nil {
+	return withGrantScope(operator, constants.PermissionRoleAssignPermission, func(ctx *sqls.TxContext, scope *GrantScope) error {
+		if !scope.CanEditPermissions(roleID) {
+			return grantDenied()
+		}
+		items := make([]models.RolePermission, 0, len(permissionIDs))
+		seen := map[int64]bool{}
+		for _, id := range permissionIDs {
+			if seen[id] || !scope.CanGrant(id) {
+				return grantDenied()
+			}
+			seen[id] = true
+			items = append(items, models.RolePermission{RoleID: roleID, PermissionID: id, AuditFields: utils.BuildAuditFields(operator)})
+		}
+		members, err := repositories.RoleMembers(ctx.Tx, roleID)
+		if err != nil {
 			return err
 		}
-		for _, permissionID := range permissionIDs {
-			permission := PermissionService.Get(permissionID)
-			if permission == nil {
-				return errorsx.InvalidParamI18n("error.e0236")
-			}
-			relation := &models.RolePermission{
-				RoleID:       roleID,
-				PermissionID: permissionID,
-				AuditFields:  utils.BuildAuditFields(operator),
-			}
-			if err := ctx.Tx.Create(relation).Error; err != nil {
-				return err
-			}
-		}
-		return nil
+		disconnectAfterCommit(ctx, members)
+		return repositories.ReplaceRolePermissions(ctx.Tx, roleID, items)
 	})
 }
