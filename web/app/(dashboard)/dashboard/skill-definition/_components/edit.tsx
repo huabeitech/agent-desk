@@ -20,8 +20,8 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   fetchMCPCatalog,
   fetchSkillDefinition,
+  fetchSkillWorkflowOptions,
   type CreateSkillDefinitionPayload,
-  type MCPToolCatalogItem,
   type SkillDefinition,
 } from "@/lib/api/admin";
 import { useI18n } from "@/i18n/provider";
@@ -128,7 +128,8 @@ function SkillEditDialogBody({
   const t = useI18n();
   const formId = "skill-definition-edit-form";
   const [loading, setLoading] = useState(false);
-  const [toolCatalog, setToolCatalog] = useState<MCPToolCatalogItem[]>([]);
+  const [toolCatalog, setToolCatalog] = useState<{ toolCode: string; title: string; version?: number }[]>([]);
+  const [toolCatalogFailed, setToolCatalogFailed] = useState(false);
   const [selectedToolWhitelist, setSelectedToolWhitelist] = useState<
     string[]
   >([]);
@@ -178,12 +179,16 @@ function SkillEditDialogBody({
 
   useEffect(() => {
     async function loadToolCatalog() {
-      try {
-        const data = await fetchMCPCatalog();
-        setToolCatalog(data);
-      } catch (error) {
-        console.error("Failed to load MCP tool catalog:", error);
-      }
+      const [tools, workflows] = await Promise.allSettled([
+        fetchMCPCatalog(),
+        fetchSkillWorkflowOptions(),
+      ]);
+      const toolOptions = tools.status === "fulfilled"
+        ? tools.value.map(({ toolCode, title, toolName }) => ({ toolCode, title: title || toolName }))
+        : [];
+      const workflowOptions = workflows.status === "fulfilled" ? workflows.value : [];
+      setToolCatalog([...toolOptions, ...workflowOptions]);
+      setToolCatalogFailed(tools.status === "rejected" || workflows.status === "rejected");
     }
 
     void loadToolCatalog();
@@ -197,9 +202,9 @@ function SkillEditDialogBody({
     () =>
       toolCatalog.map((item) => ({
         value: item.toolCode,
-        label: `${item.title || item.toolName} · ${item.toolCode}`,
+        label: `${item.version === undefined ? item.title : t("skillDefinition.workflowVersionOption", { name: item.title, version: item.version })} · ${item.toolCode}`,
       })),
-    [toolCatalog],
+    [toolCatalog, t],
   );
 
   const addableToolOptions = useMemo(
@@ -352,10 +357,11 @@ function SkillEditDialogBody({
                   {t("skillDefinition.add")}
                 </Button>
               </div>
+              {toolCatalogFailed && <p role="alert" className="text-sm text-destructive">{t("skillDefinition.toolCatalogFailed")}</p>}
               <div className="flex flex-wrap gap-2">
                 {selectedToolOptions.length === 0 ? (
                   <span className="text-sm text-muted-foreground">
-                    {t("skillDefinition.inheritAgentTools")}
+                    {t("skillDefinition.noAllowedTools")}
                   </span>
                 ) : (
                   selectedToolOptions.map((option) => (

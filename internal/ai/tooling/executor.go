@@ -2,31 +2,37 @@ package tooling
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"agent-desk/internal/ai/mcps"
+	"agent-desk/internal/pkg/errorsx"
 	"agent-desk/internal/pkg/toolx"
 )
 
 // MCPExecutor is the single execution boundary for dynamically discovered
 // MCP tools. Engine adapters supply the policy for the current Agent run.
 type MCPExecutor struct {
-	registry *Registry
-	runtime  *mcps.RuntimeService
+	runtime *mcps.RuntimeService
 }
 
-var DefaultMCPExecutor = NewMCPExecutor(DefaultRegistry, mcps.Runtime)
+var DefaultMCPExecutor = NewMCPExecutor(mcps.Runtime)
 
-func NewMCPExecutor(registry *Registry, runtime *mcps.RuntimeService) *MCPExecutor {
-	return &MCPExecutor{registry: registry, runtime: runtime}
-}
+func NewMCPExecutor(runtime *mcps.RuntimeService) *MCPExecutor { return &MCPExecutor{runtime: runtime} }
 
-func (e *MCPExecutor) Execute(ctx context.Context, toolCode string, arguments map[string]any, policy Policy) (Definition, *mcps.ToolCallResult, error) {
-	definition, err := e.registry.Resolve(toolCode)
-	if err != nil {
-		return Definition{}, nil, err
+// ExecuteDefined keeps the configured risk and confirmation requirements at
+// the final dispatch boundary instead of resolving a generic read-only tool.
+func (e *MCPExecutor) ExecuteDefined(ctx context.Context, definition Definition, arguments map[string]any, policy Policy) (Definition, *mcps.ToolCallResult, error) {
+	if definition.TimeoutMS <= 0 {
+		definition.TimeoutMS = 30000
+	}
+	if definition.RiskLevel == RiskLevelWrite && len(definition.InputSchema) == 0 {
+		return definition, nil, errors.New("write tool has no input schema")
+	}
+	if err := Validate(definition.InputSchema, cloneArguments(arguments)); err != nil {
+		return definition, nil, err
 	}
 	if err := DefaultPolicyGuard.Authorize(Invocation{Definition: definition, Arguments: arguments, Policy: policy}); err != nil {
 		return Definition{}, nil, err
@@ -44,6 +50,9 @@ func (e *MCPExecutor) Execute(ctx context.Context, toolCode string, arguments ma
 		defer cancel()
 	}
 	result, err := e.runtime.CallTool(ctx, serverCode, toolName, cloneArguments(arguments))
+	if err == nil && (result == nil || result.IsError) {
+		return definition, nil, errorsx.InvalidParamI18n("error.ai.mcpExecutionFailed")
+	}
 	return definition, result, err
 }
 

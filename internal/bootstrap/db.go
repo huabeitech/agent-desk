@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,7 @@ func InitDB(cfg config.DBConfig) (*gorm.DB, error) {
 		if err := ensureSQLiteDir(cfg.DSN); err != nil {
 			return nil, err
 		}
-		dialector = sqlite.Open(cfg.DSN)
+		dialector = sqlite.Open(sqliteDSN(cfg.DSN))
 	case "mysql":
 		dialector = mysql.Open(cfg.DSN)
 	case "postgres", "postgresql", "pg":
@@ -77,6 +78,24 @@ func InitDB(cfg config.DBConfig) (*gorm.DB, error) {
 
 	sqls.SetDB(db)
 	return db, nil
+}
+
+// Acquire the write reservation before reading in a read-modify-write
+// transaction. SQLite can return SQLITE_BUSY immediately during lock upgrade.
+func sqliteDSN(dsn string) string {
+	if sqliteFilePath(dsn) == "" {
+		return dsn
+	}
+	_, query, hasQuery := strings.Cut(dsn, "?")
+	options, err := url.ParseQuery(query)
+	if err != nil || options.Has("_txlock") {
+		return dsn
+	}
+	separator := "?"
+	if hasQuery {
+		separator = "&"
+	}
+	return dsn + separator + "_txlock=immediate"
 }
 
 func ensureSQLiteDir(dsn string) error {

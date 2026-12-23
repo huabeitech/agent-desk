@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"agent-desk/internal/models"
+	"agent-desk/internal/pkg/enums"
 	"agent-desk/internal/pkg/httpx/params"
 
 	"github.com/mlogclub/simple/sqls"
@@ -55,4 +56,22 @@ func (r *aiWorkflowVersionRepository) MaxVersionByWorkflowID(db *gorm.DB, workfl
 		Select("COALESCE(MAX(version), 0)").
 		Scan(&maxVersion)
 	return maxVersion
+}
+
+type PublishedWorkflowVersion struct {
+	ID      int64
+	Name    string
+	Version int
+}
+
+// ListPublishedOptions includes older published versions because Agents can stay pinned to them.
+func (r *aiWorkflowVersionRepository) ListPublishedOptions(db *gorm.DB) ([]PublishedWorkflowVersion, error) {
+	versions := make([]PublishedWorkflowVersion, 0)
+	err := db.Table("t_ai_workflow_version AS v").
+		Select("v.id, w.name, v.version").
+		Joins("JOIN t_ai_workflow AS w ON w.id = v.workflow_id").
+		Where("v.status = ? AND w.status = ? AND w.published_version_id > 0", enums.StatusOk, enums.StatusOk).
+		Order("w.name ASC, w.id ASC, v.version DESC").
+		Scan(&versions).Error
+	return versions, err
 }

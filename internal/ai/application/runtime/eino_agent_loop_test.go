@@ -10,7 +10,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	ai "agent-desk/internal/ai"
+	"agent-desk/internal/ai/agent"
+	aitooling "agent-desk/internal/ai/tooling"
+
+	"github.com/cloudwego/eino/schema"
+
 	"agent-desk/internal/models"
 )
 
@@ -87,9 +91,9 @@ func TestEinoAgentLoopUsesProviderSafeToolNamesAndOriginalDispatch(t *testing.T)
 	defer server.Close()
 
 	definitions := agentLoopToolDefinitions(agentLoopTurn{AllowedTools: []string{capability, "builtin_knowledge_retrieve", strings.Repeat("a", 65)}})
-	result, err := einoAgentLoop(t.Context(), models.AIConfig{
+	result, err := agent.Run(t.Context(), models.AIConfig{
 		BaseURL: server.URL + "/v1", APIKey: "fixture-token", ModelName: "fixture-model", TimeoutMS: 3000,
-	}, "Use the configured tool", "Find fixture", definitions, 5, func(_ context.Context, call ai.ToolCall) (string, error) {
+	}, []*schema.Message{schema.SystemMessage("Use the configured tool"), schema.UserMessage("Find fixture")}, definitions, 5, func(_ context.Context, call aitooling.ToolCall) (string, error) {
 		if call.Name != capability || call.Arguments != `{"query":"example"}` {
 			t.Errorf("dispatched %+v, want original capability and unchanged arguments", call)
 		}

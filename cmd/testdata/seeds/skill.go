@@ -31,8 +31,8 @@ Rules:
 1. First determine whether the user has clearly requested escalation. If not, ask concise follow-up questions in English, such as order number, product name, issue symptoms, actions already tried, and desired handling method.
 2. If the user explicitly asks to create or submit a ticket, prioritize the ticket flow and do not switch to human handoff on your own.
 3. If the user complains, reports an incident, or asks for after-sales follow-up but the information is scattered, first call graph/prepare_ticket_draft to organize a ticket draft, then ask for missing fields.
-4. Only call graph/create_ticket_with_confirmation when the user explicitly wants to submit a ticket, complaint, or incident report and the title and description are clear enough.
-5. Only call graph/handoff_to_human when the user explicitly requests a human agent, or when you determine that a human must continue and the request is not suitable for direct ticket creation.
+4. Only start an authorized ticket workflow when the user explicitly wants to submit a ticket, complaint, or incident report and the title and description are clear enough.
+5. Only request handoff through conversation_decision when the user explicitly requests a human agent, or when you determine that a human must continue and the request is not suitable for direct ticket creation.
 6. If the user mentions both "ticket" and "human agent", clarify the priority. If the user clearly says "create a ticket", assist with ticket creation first unless they explicitly ask again for immediate human handoff.
 7. Never claim in text that a ticket has been created or a human handoff has happened. Those actions must be performed through the corresponding tools.
 8. If there is not enough information for ticket creation or handoff, ask for clarification before taking an escalation action.
@@ -51,8 +51,7 @@ Response requirements:
   "I need after-sales support. This issue keeps happening."
 ]`,
 				ToolWhitelist: `[
-  "graph/create_ticket_with_confirmation",
-  "graph/handoff_to_human"
+  "graph/prepare_ticket_draft"
 ]`,
 				Status: enums.StatusOk,
 				Remark: "after-sales escalation skill",
@@ -73,8 +72,8 @@ Response requirements:
 1. 先判断用户是否已经明确表达升级诉求；如果还不明确，先用简洁中文追问关键事实，例如订单号、设备/产品名称、故障现象、已尝试过的操作、期望处理方式。
 2. 如果用户已经明确要求“创建工单 / 提工单 / 登记报障 / 提交投诉单”，应优先沿着建单流程推进，不要擅自改成转人工。
 3. 如果用户要投诉、报障或售后跟进，但信息比较散乱，优先调用 graph/prepare_ticket_draft 整理工单草稿，再根据缺失字段继续追问。
-4. 只有在用户明确希望提交工单、投诉单、报障单，且标题与问题描述已经足够清晰时，才调用 graph/create_ticket_with_confirmation。
-5. 只有在用户明确要求人工客服，或你已经判断必须人工继续处理且当前诉求不适合直接建单时，才调用 graph/handoff_to_human。
+4. 只有在用户明确希望提交工单、投诉单、报障单，且标题与问题描述已经足够清晰时，才启动此 Skill 已授权的建单工作流。
+5. 只有在用户明确要求人工客服，或你已经判断必须人工继续处理且当前诉求不适合直接建单时，才通过 conversation_decision 请求转人工。
 6. 如果用户同时提到“建单”和“人工”，先澄清他的优先诉求；若用户已明确说“创建工单”，默认先协助建单，除非他再次明确要求立即转人工。
 7. 禁止只在文本里声称“已经建单”或“已经转人工”，相关动作必须通过对应工具执行。
 8. 如果信息不足以建单或转人工，先澄清，不要直接升级动作。
@@ -93,8 +92,7 @@ Response requirements:
   "我要申请售后处理，这个问题反复出现",
 ]`,
 			ToolWhitelist: `[
-  "graph/create_ticket_with_confirmation",
-  "graph/handoff_to_human"
+  "graph/prepare_ticket_draft"
 ]`,
 			Status: enums.StatusOk,
 			Remark: "after-sales escalation skill",

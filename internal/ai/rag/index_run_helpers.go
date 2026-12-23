@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
-	"agent-desk/internal/ai"
+	modelprovider "agent-desk/internal/ai/provider"
 	"agent-desk/internal/ai/rag/vectordb"
 	"agent-desk/internal/models"
 	"agent-desk/internal/repositories"
@@ -25,7 +25,7 @@ func (s *index) runDocumentIndex(ctx context.Context, document models.KnowledgeD
 	if provider == nil {
 		return nil, 0, fmt.Errorf("vectordb provider not initialized")
 	}
-	if _, err := ai.Embedding.GetModel(ctx); err != nil {
+	if _, err := modelprovider.Embedding.GetModel(ctx); err != nil {
 		return nil, 0, fmt.Errorf("failed to get embedding model: %w", err)
 	}
 
@@ -61,7 +61,7 @@ func (s *index) runFAQIndex(ctx context.Context, faq models.KnowledgeFAQ, knowle
 	if provider == nil {
 		return fmt.Errorf("vectordb provider not initialized")
 	}
-	if _, err := ai.Embedding.GetModel(ctx); err != nil {
+	if _, err := modelprovider.Embedding.GetModel(ctx); err != nil {
 		return fmt.Errorf("failed to get embedding model: %w", err)
 	}
 	vector, chunkModel, dimension, err := s.prepareFAQVector(ctx, knowledgeBase, faq, content)

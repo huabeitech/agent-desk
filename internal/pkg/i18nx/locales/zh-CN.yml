@@ -10,6 +10,9 @@ error.e0009: "AI 配置不存在"
 error.e0010: "AI 配置不能为空"
 error.e0011: "AI 配置未启用"
 error.e0012: "AI配置不存在"
+error.ai.mcpExecutionFailed: "外部工具执行失败。"
+error.ai.debugWriteDisabled: "调试模式下不会执行外部写入操作。"
+error.ai.toolSchemaUnavailable: "无法校验工具参数，本次操作未执行。"
 error.e0014: "CheckPoint 不存在"
 error.e0015: "CheckPoint 与 AI Agent 不匹配"
 error.e0016: "MCP Tool 的 toolCode 与 serverCode 不一致"
@@ -484,6 +487,7 @@ graph.handoffConfirmPrompt: |-
   我已准备好为你接入人工客服。
   原因：%s
   请回复“确认”或“取消”。
+conversation.interrupt.cancelled: "操作已取消。"
 conversation.interrupt.defaultPrompt: "请补充更多信息后再试。"
 ticket.defaultConversationTitle: "会话工单"
 tool.graph.createTicketConfirm.info: "Graph Tool。处理工单参数准备、用户确认、实际创建工单和结果返回。仅当用户明确要求创建工单且标题、描述清晰时使用。"
@@ -509,6 +513,11 @@ tool.graph.prepareTicketDraft.param.issue: "用户正在遇到的问题或报错
 tool.graph.prepareTicketDraft.param.impact: "影响范围，例如无法登录、无法下单或业务中断。"
 tool.graph.prepareTicketDraft.param.expectedOutcome: "用户期望的处理结果或诉求。"
 tool.graph.prepareTicketDraft.param.currentAttempt: "当前已尝试过的处理步骤，可选。"
+
+error.skill.workflowVersionUnavailable: "该工作流版本不可用。"
+error.skill.retiredTool: "该工具已停用，请选择已发布的工作流或其他可用工具。"
+error.skill.workflowOptionsLoadFailed: "无法加载已发布的工作流。"
+
 error.auth.grantScope: "该用户、角色或权限超出你的授权范围，请联系超级管理员。"
 error.auth.lastAdmin: "至少需要保留一名可用的超级管理员。"
 error.auth.grantFailed: "无法完成授权检查或保存更改，请刷新后重试。"

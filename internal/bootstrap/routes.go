@@ -400,6 +400,7 @@ func registerDashboardSkillDefinitionRoutes(group *gin.RouterGroup) {
 	group.POST("/delete", dashboard.SkillDefinitionPostDelete)
 	group.Any("/list", dashboard.SkillDefinitionAnyList)
 	group.GET("/list_all", dashboard.SkillDefinitionGetList_all)
+	group.GET("/workflow_options", dashboard.SkillDefinitionGetWorkflow_options)
 	group.POST("/restore", dashboard.SkillDefinitionPostRestore)
 	group.POST("/update", dashboard.SkillDefinitionPostUpdate)
 	group.POST("/update_status", dashboard.SkillDefinitionPostUpdate_status)

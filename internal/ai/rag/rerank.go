@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"agent-desk/internal/ai"
+	"agent-desk/internal/ai/provider"
 	"agent-desk/internal/pkg/enums"
 )
 
@@ -36,7 +36,7 @@ func (s *rerank) Rerank(ctx context.Context, query string, documents []string, t
 }
 
 func (s *rerank) callRerankAPI(ctx context.Context, query string, documents []string, topN int) ([]RerankResult, error) {
-	config, err := ai.GetEnabledAIConfig(enums.AIModelTypeRerank)
+	config, err := provider.GetEnabledAIConfig(enums.AIModelTypeRerank)
 	if err != nil {
 		return nil, err
 	}

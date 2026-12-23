@@ -56,9 +56,16 @@ func toWorkflowResult(result *workflowexecutor.Result, modelName string, workflo
 		"nodePath":          result.NodePath,
 	}
 	traceData, _ := json.Marshal(trace)
+	reply := result.ReplyText
+	if result.Interrupted && len(result.Interrupts) > 0 {
+		var prompt struct{ Message string }
+		if json.Unmarshal([]byte(result.Interrupts[0].InfoPreview), &prompt) == nil && prompt.Message != "" {
+			reply = prompt.Message
+		}
+	}
 	return &RunResult{
 		Status:            result.Status,
-		ReplyText:         result.ReplyText,
+		ReplyText:         reply,
 		ModelName:         modelName,
 		PromptTokens:      result.PromptTokens,
 		CompletionTokens:  result.CompletionTokens,

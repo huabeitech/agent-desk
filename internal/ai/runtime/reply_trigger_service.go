@@ -61,7 +61,7 @@ func (s *aiReplyService) TriggerReply(ctx context.Context, conversation models.C
 	if !IsAIAgentRolloutEligible(conversation, aiAgent, svc.ChannelService.Get(conversation.ChannelID)) {
 		return nil
 	}
-	if pendingInterrupt := svc.ConversationInterruptService.FindLatestPendingByConversationID(conversation.ID); pendingInterrupt != nil {
+	if pendingInterrupt := svc.ConversationInterruptService.FindLatestPending(conversation.ID, aiAgent.ID); pendingInterrupt != nil {
 		replyCtx.PendingInterrupt = pendingInterrupt
 		return s.resumePendingInterrupt(ctx, replyCtx)
 	}

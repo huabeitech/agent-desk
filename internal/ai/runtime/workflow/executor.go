@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-desk/internal/ai"
+	"agent-desk/internal/ai/provider"
 	"agent-desk/internal/ai/runtime/graphs"
 	"agent-desk/internal/ai/runtime/readtools"
 	aitooling "agent-desk/internal/ai/tooling"
@@ -75,12 +75,13 @@ func NewExecutor() *Executor {
 }
 
 type runState struct {
-	input           Input
-	nodesByID       map[string]dsl.Node
-	outgoing        map[string][]dsl.Edge
-	vars            map[string]map[string]any
-	branchDecisions map[string]branchDecision
-	result          Result
+	confirmationDeclined bool
+	input                Input
+	nodesByID            map[string]dsl.Node
+	outgoing             map[string][]dsl.Edge
+	vars                 map[string]map[string]any
+	branchDecisions      map[string]branchDecision
+	result               Result
 }
 
 type workflowCheckPoint struct {
@@ -149,6 +150,7 @@ func (e *Executor) Resume(ctx context.Context, input Input, checkPointData strin
 		state.result.Status = "interrupted"
 		return &state.result, nil
 	}
+	state.confirmationDeclined = decision == graphs.ConfirmationDecisionCancel
 	state.setNodeVars(confirmNodeID, map[string]any{
 		"confirmed":    decision == graphs.ConfirmationDecisionConfirm,
 		"responseText": strings.TrimSpace(resumeText),
@@ -166,6 +168,10 @@ func (e *Executor) Resume(ctx context.Context, input Input, checkPointData strin
 
 func (e *Executor) executeFrom(ctx context.Context, state *runState, currentID string) (*Result, error) {
 	for step := 0; step < maxWorkflowSteps; step++ {
+		if err := ctx.Err(); err != nil {
+			state.result.Status = "error"
+			return &state.result, err
+		}
 		node, ok := state.nodesByID[currentID]
 		if !ok {
 			err := fmt.Errorf("workflow node does not exist: %s", currentID)
@@ -291,7 +297,7 @@ func (e *Executor) executeNode(ctx context.Context, state *runState, node dsl.No
 	case workflowregistry.NodeTypeHumanConfirm:
 		return e.executeHumanConfirm(state, node)
 	case workflowregistry.NodeTypeCreateTicket:
-		return e.executeCreateTicket(state, node)
+		return e.executeCreateTicket(ctx, state, node)
 	case workflowregistry.NodeTypeLLMReply:
 		return e.executeLLMReply(ctx, state, node)
 	case workflowregistry.NodeTypeLLM:
@@ -304,7 +310,7 @@ func (e *Executor) executeNode(ctx context.Context, state *runState, node dsl.No
 			"replyMessageId": int64(0),
 		})
 	case workflowregistry.NodeTypeHandoffToHuman:
-		return e.executeHandoffToHuman(state, node)
+		return e.executeHandoffToHuman(ctx, state, node)
 	case workflowregistry.NodeTypeEnd:
 		outputs := state.resolvedInputs(node)
 		outputs["status"] = "completed"
@@ -327,7 +333,7 @@ func (e *Executor) executeOfficialLLM(ctx context.Context, state *runState, node
 	if userPrompt == "" {
 		userPrompt = strings.TrimSpace(state.input.UserMessage.Content)
 	}
-	result, err := ai.LLM.ChatWithConfig(ctx, state.input.AIConfig, systemPrompt, userPrompt)
+	result, err := provider.LLM.ChatWithConfig(ctx, state.input.AIConfig, systemPrompt, userPrompt)
 	if err != nil {
 		return err
 	}
@@ -376,9 +382,9 @@ func (e *Executor) executeReplyPolicy(state *runState, node dsl.Node) error {
 	return nil
 }
 
-func (e *Executor) executeCreateTicket(state *runState, node dsl.Node) error {
+func (e *Executor) executeCreateTicket(ctx context.Context, state *runState, node dsl.Node) error {
 	confirmed := truthy(state.resolveInput(node, "confirmed"))
-	if !confirmed {
+	if state.confirmationDeclined || !confirmed {
 		state.setNodeVars(node.ID, map[string]any{
 			"ticketId": int64(0),
 			"created":  false,
@@ -397,7 +403,7 @@ func (e *Executor) executeCreateTicket(state *runState, node dsl.Node) error {
 	description := strings.TrimSpace(toString(draft["description"]))
 	tagIDs := toInt64Slice(state.resolveInput(node, "tagIds"))
 	assigneeID := toInt64(state.resolveInput(node, "assigneeId"))
-	result, err := services.BusinessToolExecutor.Execute(context.Background(), services.BusinessToolInput{
+	result, err := services.BusinessToolExecutor.Execute(ctx, services.BusinessToolInput{
 		Conversation: state.input.Conversation, AIAgent: state.input.AIAgent,
 		ToolCode: toolx.GraphCreateTicketConfirm.Code, Arguments: map[string]any{
 			"title": title, "description": description, "tagIds": tagIDs, "assigneeId": assigneeID,
@@ -739,8 +745,8 @@ func workflowReadToolPolicy(toolCode string) aitooling.Policy {
 	}
 }
 
-func (e *Executor) executeHandoffToHuman(state *runState, node dsl.Node) error {
-	if _, hasConfirmedInput := node.Data.InputsValues["confirmed"]; hasConfirmedInput && !truthy(state.resolveInput(node, "confirmed")) {
+func (e *Executor) executeHandoffToHuman(ctx context.Context, state *runState, node dsl.Node) error {
+	if _, hasConfirmedInput := node.Data.InputsValues["confirmed"]; state.confirmationDeclined || hasConfirmedInput && !truthy(state.resolveInput(node, "confirmed")) {
 		state.setNodeVars(node.ID, map[string]any{
 			"handoffId":  int64(0),
 			"reason":     strings.TrimSpace(toString(state.resolveInput(node, "reason"))),
@@ -761,7 +767,7 @@ func (e *Executor) executeHandoffToHuman(state *runState, node dsl.Node) error {
 		return nil
 	}
 	reason := strings.TrimSpace(toString(state.resolveInput(node, "reason")))
-	result, err := services.BusinessToolExecutor.Execute(context.Background(), services.BusinessToolInput{
+	result, err := services.BusinessToolExecutor.Execute(ctx, services.BusinessToolInput{
 		Conversation: state.input.Conversation, AIAgent: state.input.AIAgent,
 		ToolCode: toolx.GraphHandoffConversation.Code, Arguments: map[string]any{"reason": reason},
 		IdempotencyKey: workflowToolIdempotencyKey(state, node), Confirmed: true,
@@ -866,7 +872,7 @@ func (e *Executor) executeLLMReply(ctx context.Context, state *runState, node ds
 	if knowledgeItems != "" {
 		userPrompt = userPrompt + "\n\nKnowledge context:\n" + knowledgeItems
 	}
-	result, err := ai.LLM.ChatWithConfig(ctx, state.input.AIConfig, systemPrompt, userPrompt)
+	result, err := provider.LLM.ChatWithConfig(ctx, state.input.AIConfig, systemPrompt, userPrompt)
 	if err != nil {
 		return err
 	}

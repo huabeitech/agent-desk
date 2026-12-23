@@ -10,6 +10,9 @@ error.e0009: "AI configuration not found."
 error.e0010: "Select an AI configuration."
 error.e0011: "The AI configuration is not enabled."
 error.e0012: "AI configuration not found."
+error.ai.mcpExecutionFailed: "The external tool reported a failure."
+error.ai.debugWriteDisabled: "External writes are disabled in debug mode."
+error.ai.toolSchemaUnavailable: "The tool parameters could not be verified. The action was not performed."
 error.e0014: "Checkpoint not found."
 error.e0015: "The checkpoint does not belong to this AI Agent."
 error.e0016: "MCP Tool toolCode does not match serverCode."
@@ -484,6 +487,7 @@ graph.handoffConfirmPrompt: |-
   I am ready to connect you to a human support agent.
   Reason: %s
   Please reply with "Confirm" or "Cancel".
+conversation.interrupt.cancelled: "The action was cancelled."
 conversation.interrupt.defaultPrompt: "Please provide more information and try again."
 ticket.defaultConversationTitle: "Conversation ticket"
 tool.graph.createTicketConfirm.info: "Graph Tool. Handles ticket parameter preparation, user confirmation, actual ticket creation, and result return. Use only when the user explicitly asks to create a ticket and the title and description are clear."
@@ -509,6 +513,11 @@ tool.graph.prepareTicketDraft.param.issue: "The issue or error message the user 
 tool.graph.prepareTicketDraft.param.impact: "Impact scope, such as unable to sign in, unable to place an order, or business interruption."
 tool.graph.prepareTicketDraft.param.expectedOutcome: "The user's expected outcome or request."
 tool.graph.prepareTicketDraft.param.currentAttempt: "Current attempted troubleshooting steps. Optional."
+
+error.skill.workflowVersionUnavailable: "The workflow version is unavailable."
+error.skill.retiredTool: "This tool has been retired. Select a published workflow or another available tool."
+error.skill.workflowOptionsLoadFailed: "The published workflows could not be loaded."
+
 error.auth.grantScope: "This user, role or permission is outside your management scope. Contact a super administrator."
 error.auth.lastAdmin: "At least one active super administrator is required."
 error.auth.grantFailed: "Could not verify access or save changes. Refresh and try again."

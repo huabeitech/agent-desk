@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"agent-desk/internal/ai"
+	"agent-desk/internal/ai/provider"
 	"agent-desk/internal/ai/rag/vectordb"
 	"agent-desk/internal/models"
 	"agent-desk/internal/pkg/enums"
@@ -35,7 +35,7 @@ func buildFAQChunkModel(knowledgeBase models.KnowledgeBase, faq models.Knowledge
 }
 
 func (s *index) prepareFAQVector(ctx context.Context, knowledgeBase models.KnowledgeBase, faq models.KnowledgeFAQ, content string) (vectordb.Vector, models.KnowledgeChunk, int, error) {
-	embeddingResult, err := ai.Embedding.GenerateEmbedding(ctx, content)
+	embeddingResult, err := provider.Embedding.GenerateEmbedding(ctx, content)
 	if err != nil {
 		return vectordb.Vector{}, models.KnowledgeChunk{}, 0, fmt.Errorf("failed to generate embedding for faq %d: %w", faq.ID, err)
 	}

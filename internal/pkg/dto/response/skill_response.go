@@ -32,3 +32,9 @@ type SkillDebugRunResponse struct {
 	ConversationID    int64    `json:"conversationId"`
 	AIAgentID         int64    `json:"aiAgentId"`
 }
+
+type SkillWorkflowOption struct {
+	ToolCode string `json:"toolCode"`
+	Title    string `json:"title"`
+	Version  int    `json:"version"`
+}

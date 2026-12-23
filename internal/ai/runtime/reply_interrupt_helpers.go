@@ -8,7 +8,6 @@ import (
 	applicationruntime "agent-desk/internal/ai/application/runtime"
 	"agent-desk/internal/models"
 	"agent-desk/internal/pkg/i18nx"
-	svc "agent-desk/internal/services"
 )
 
 type interruptMessagePreview struct {
@@ -20,13 +19,7 @@ func buildConversationInterrupt(conversation models.Conversation, message models
 		return nil
 	}
 	now := time.Now()
-	item := svc.ConversationInterruptService.GetByCheckPointID(summary.CheckPointID)
-	if item == nil {
-		item = &models.ConversationInterrupt{
-			CheckPointID: summary.CheckPointID,
-			CreatedAt:    now,
-		}
-	}
+	item := &models.ConversationInterrupt{CheckPointID: summary.CheckPointID, CreatedAt: now}
 	item.ConversationID = conversation.ID
 	item.AIAgentID = aiAgent.ID
 	item.AgentRunID = summary.AgentRunID
@@ -91,12 +84,4 @@ func firstInterruptType(summary *applicationruntime.RunResult) string {
 		return ""
 	}
 	return strings.TrimSpace(summary.Interrupts[0].Type)
-}
-
-func isCheckpointMissingError(err error) bool {
-	if err == nil {
-		return false
-	}
-	message := strings.ToLower(strings.TrimSpace(err.Error()))
-	return strings.Contains(message, "failed to load from checkpoint") && strings.Contains(message, "not exist")
 }

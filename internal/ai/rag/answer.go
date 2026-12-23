@@ -8,7 +8,7 @@ import (
 
 	"github.com/mlogclub/simple/sqls"
 
-	"agent-desk/internal/ai"
+	"agent-desk/internal/ai/provider"
 	"agent-desk/internal/models"
 	"agent-desk/internal/pkg/dto"
 	"agent-desk/internal/pkg/dto/request"
@@ -128,7 +128,7 @@ func (s *answer) DebugAnswer(ctx context.Context, req request.KnowledgeAnswerReq
 		contextText := Retrieve.BuildContext(ctx, results, 4000)
 		systemPrompt := buildAnswerSystemPrompt(answerMode)
 		userPrompt := fmt.Sprintf("用户问题：%s\n\n参考资料：\n%s", req.Question, contextText)
-		llmResult, llmErr := ai.LLM.Chat(ctx, systemPrompt, userPrompt)
+		llmResult, llmErr := provider.LLM.Chat(ctx, systemPrompt, userPrompt)
 		if llmErr != nil {
 			answerStatus = enums.KnowledgeAnswerStatusFallback
 			answer = buildFallbackAnswer(fallbackMode)

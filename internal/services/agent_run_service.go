@@ -249,13 +249,14 @@ type AgentLoopRunInput struct {
 }
 
 type AgentLoopStepInput struct {
-	StepType      string
-	StepCode      string
-	WorkflowRunID int64
-	Status        string
-	InputPreview  string
-	OutputPreview string
-	ErrorMessage  string
+	StartedAt, EndedAt time.Time
+	StepType           string
+	StepCode           string
+	WorkflowRunID      int64
+	Status             string
+	InputPreview       string
+	OutputPreview      string
+	ErrorMessage       string
 }
 
 type AgentLoopToolCallInput struct {
@@ -344,10 +345,17 @@ func (s *agentRunService) RecordAgentLoopRun(db *gorm.DB, input AgentLoopRunInpu
 		return 0, err
 	}
 	for _, extra := range input.AdditionalSteps {
+		stepStart, stepEnd, stepDuration := startedAt, input.EndedAt, durationMS
+		if !extra.StartedAt.IsZero() {
+			stepStart = extra.StartedAt
+			stepEnd = &extra.EndedAt
+			stepDuration = int(extra.EndedAt.Sub(extra.StartedAt).Milliseconds())
+		}
+
 		extraStep := &models.AgentStep{
 			AgentRunID: run.ID, WorkflowRunID: extra.WorkflowRunID, StepType: strings.TrimSpace(extra.StepType), StepCode: strings.TrimSpace(extra.StepCode),
 			Status: firstNonEmptyString(extra.Status, status), InputPreview: sanitizeAgentAuditPreview(extra.InputPreview), OutputPreview: sanitizeAgentAuditPreview(extra.OutputPreview),
-			ErrorMessage: sanitizeAgentAuditPreview(extra.ErrorMessage), StartedAt: startedAt, EndedAt: input.EndedAt, DurationMS: durationMS, CreatedAt: now,
+			ErrorMessage: sanitizeAgentAuditPreview(extra.ErrorMessage), StartedAt: stepStart, EndedAt: stepEnd, DurationMS: stepDuration, CreatedAt: now,
 		}
 		if err := repositories.AgentStepRepository.Create(db, extraStep); err != nil {
 			return 0, err
@@ -386,4 +394,19 @@ func firstNonEmptyString(items ...string) string {
 		}
 	}
 	return ""
+}
+
+// RecordModelSteps adds post-confirmation generations to the original run in
+// the same transaction as the resume record.
+func (s *agentRunService) RecordModelSteps(db *gorm.DB, id int64, steps []AgentLoopStepInput, prompt, completion int) error {
+	if id <= 0 || len(steps) == 0 {
+		return nil
+	}
+	for _, step := range steps {
+		item := &models.AgentStep{AgentRunID: id, StepType: "model", StepCode: "resume_" + step.StepCode, Status: step.Status, OutputPreview: step.OutputPreview, StartedAt: step.StartedAt, EndedAt: &step.EndedAt, DurationMS: int(step.EndedAt.Sub(step.StartedAt).Milliseconds()), CreatedAt: time.Now()}
+		if err := repositories.AgentStepRepository.Create(db, item); err != nil {
+			return err
+		}
+	}
+	return repositories.AgentRunRepository.Updates(db, id, map[string]any{"prompt_tokens": gorm.Expr("prompt_tokens + ?", prompt), "completion_tokens": gorm.Expr("completion_tokens + ?", completion)})
 }

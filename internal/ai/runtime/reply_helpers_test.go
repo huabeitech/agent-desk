@@ -7,7 +7,7 @@ import (
 	"agent-desk/internal/models"
 )
 
-func TestExtractInterruptMessageAndCheckpointError(t *testing.T) {
+func TestExtractInterruptMessage(t *testing.T) {
 	if got := extractInterruptMessage(`{"message":"请补充订单号"}`); got != "请补充订单号" {
 		t.Fatalf("unexpected interrupt message: %q", got)
 	}
@@ -15,13 +15,6 @@ func TestExtractInterruptMessageAndCheckpointError(t *testing.T) {
 		t.Fatalf("expected empty message for invalid json, got %q", got)
 	}
 
-	err := fakeErr("Failed to load from checkpoint: record does not exist")
-	if !isCheckpointMissingError(err) {
-		t.Fatalf("expected checkpoint missing error to be detected")
-	}
-	if isCheckpointMissingError(fakeErr("other error")) {
-		t.Fatalf("expected unrelated error to be ignored")
-	}
 }
 
 func TestBuildConversationInterruptStoresWorkflowCheckpointData(t *testing.T) {
@@ -43,12 +36,6 @@ func TestBuildConversationInterruptStoresWorkflowCheckpointData(t *testing.T) {
 	if item.WorkflowRunID != 99 || item.AgentRunID != 88 || item.WorkflowNodeID != "confirm_1" {
 		t.Fatalf("unexpected workflow interrupt identity: run=%d node=%q", item.WorkflowRunID, item.WorkflowNodeID)
 	}
-}
-
-type fakeErr string
-
-func (e fakeErr) Error() string {
-	return string(e)
 }
 
 func testConversation(id int64) models.Conversation {

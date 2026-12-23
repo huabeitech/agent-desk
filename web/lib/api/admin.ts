@@ -1394,6 +1394,10 @@ export function fetchSkillDefinitionsAll(
   )
 }
 
+export function fetchSkillWorkflowOptions() {
+  return request<{ toolCode: string; title: string; version: number }[]>("/api/dashboard/skill-definition/workflow_options")
+}
+
 export function fetchSkillDefinition(id: number) {
   return request<SkillDefinition>(`/api/dashboard/skill-definition/${id}`)
 }

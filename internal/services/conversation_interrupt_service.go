@@ -1,14 +1,15 @@
 package services
 
 import (
-	"encoding/base64"
 	"strings"
 	"time"
 
 	"agent-desk/internal/models"
+	"agent-desk/internal/pkg/errorsx"
 	"agent-desk/internal/repositories"
 
 	"github.com/mlogclub/simple/sqls"
+	"gorm.io/gorm"
 )
 
 var ConversationInterruptService = newConversationInterruptService()
@@ -31,165 +32,46 @@ func (s *conversationInterruptService) GetByCheckPointID(checkPointID string) *m
 	return repositories.ConversationInterruptRepository.GetByCheckPointID(sqls.DB(), checkPointID)
 }
 
-func (s *conversationInterruptService) FindLatestPendingByConversationID(conversationID int64) *models.ConversationInterrupt {
-	if conversationID <= 0 {
+func (s *conversationInterruptService) FindLatestPending(conversationID, agentID int64) *models.ConversationInterrupt {
+	if conversationID <= 0 || agentID <= 0 {
 		return nil
 	}
-	return repositories.ConversationInterruptRepository.FindLatestPendingByConversationID(sqls.DB(), conversationID)
+	return repositories.ConversationInterruptRepository.FindLatestPending(sqls.DB(), conversationID, agentID)
 }
 
-func (s *conversationInterruptService) SaveCheckpoint(checkPointID string, data []byte) error {
-	checkPointID = strings.TrimSpace(checkPointID)
-	if checkPointID == "" {
-		return nil
+func (s *conversationInterruptService) CreatePending(item *models.ConversationInterrupt) error {
+	if item == nil || strings.TrimSpace(item.CheckPointID) == "" || strings.TrimSpace(item.RequestData) == "" || (item.Status != "pending" && item.Status != "debug_pending") {
+		return errorsx.InvalidParamI18n("error.e0014")
 	}
-	now := time.Now()
-	item := &models.ConversationInterrupt{
-		CheckPointID:   checkPointID,
-		CheckPointData: base64.StdEncoding.EncodeToString(data),
-		Status:         "checkpointed",
-		CreatedAt:      now,
-		UpdatedAt:      now,
-	}
-	item = s.mergeForCheckpointUpdate(s.GetByCheckPointID(checkPointID), item)
-	return repositories.ConversationInterruptRepository.UpsertByCheckPointID(sqls.DB(), item)
+	return repositories.ConversationInterruptRepository.Create(sqls.DB(), item)
 }
 
-func (s *conversationInterruptService) LoadCheckpoint(checkPointID string) ([]byte, bool, error) {
-	item := s.GetByCheckPointID(checkPointID)
-	if item == nil || strings.TrimSpace(item.CheckPointData) == "" {
-		return nil, false, nil
-	}
-	data, err := base64.StdEncoding.DecodeString(item.CheckPointData)
+func (s *conversationInterruptService) AttachReply(id int64, generation int, messageID int64) error {
+	return repositories.ConversationInterruptRepository.AttachReply(sqls.DB(), id, generation, messageID)
+}
+
+func (s *conversationInterruptService) ClaimPending(item *models.ConversationInterrupt) error {
+	ok, err := repositories.ConversationInterruptRepository.ClaimPending(sqls.DB(), item, time.Now())
 	if err != nil {
-		return nil, false, err
+		return err
 	}
-	return data, true, nil
+	if !ok {
+		return errorsx.InvalidParamI18n("error.e0014")
+	}
+	return nil
 }
 
-func (s *conversationInterruptService) CreateOrUpdatePending(item *models.ConversationInterrupt) error {
-	if item == nil {
-		return nil
+func (s *conversationInterruptService) FinishResume(db *gorm.DB, item *models.ConversationInterrupt, status string) error {
+	from := "processing"
+	if status == "expired" {
+		from = item.Status
 	}
-	now := time.Now()
-	if item.CreatedAt.IsZero() {
-		item.CreatedAt = now
+	ok, err := repositories.ConversationInterruptRepository.Transition(db, item, from, status)
+	if err != nil {
+		return err
 	}
-	item.UpdatedAt = now
-	item.Status = strings.TrimSpace(item.Status)
-	if item.Status == "" {
-		item.Status = "pending"
+	if !ok {
+		return errorsx.InvalidParamI18n("error.e0014")
 	}
-	item = s.mergeForPendingUpdate(s.GetByCheckPointID(item.CheckPointID), item)
-	return repositories.ConversationInterruptRepository.UpsertByCheckPointID(sqls.DB(), item)
-}
-
-func (s *conversationInterruptService) mergeForCheckpointUpdate(current, next *models.ConversationInterrupt) *models.ConversationInterrupt {
-	if next == nil {
-		return nil
-	}
-	if current == nil {
-		return next
-	}
-	merged := *current
-	merged.ConversationID = current.ConversationID
-	merged.AIAgentID = current.AIAgentID
-	merged.AgentRunID = current.AgentRunID
-	merged.AgentStepID = current.AgentStepID
-	merged.SourceMessageID = current.SourceMessageID
-	merged.LastResumeMessageID = current.LastResumeMessageID
-	merged.WorkflowRunID = current.WorkflowRunID
-	merged.WorkflowNodeID = current.WorkflowNodeID
-	merged.InterruptID = current.InterruptID
-	merged.InterruptType = current.InterruptType
-	merged.Status = current.Status
-	merged.PromptText = current.PromptText
-	merged.RequestData = current.RequestData
-	merged.ResumeCount = current.ResumeCount
-	merged.ExpiresAt = current.ExpiresAt
-	merged.CheckPointData = next.CheckPointData
-	merged.UpdatedAt = next.UpdatedAt
-	return &merged
-}
-
-func (s *conversationInterruptService) mergeForPendingUpdate(current, next *models.ConversationInterrupt) *models.ConversationInterrupt {
-	if next == nil {
-		return nil
-	}
-	if current == nil {
-		return next
-	}
-	merged := *current
-	merged.ConversationID = next.ConversationID
-	merged.AIAgentID = next.AIAgentID
-	merged.AgentRunID = next.AgentRunID
-	merged.AgentStepID = next.AgentStepID
-	merged.SourceMessageID = next.SourceMessageID
-	merged.WorkflowRunID = next.WorkflowRunID
-	merged.WorkflowNodeID = next.WorkflowNodeID
-	merged.InterruptID = next.InterruptID
-	merged.InterruptType = next.InterruptType
-	merged.Status = next.Status
-	merged.PromptText = next.PromptText
-	merged.RequestData = next.RequestData
-	merged.UpdatedAt = next.UpdatedAt
-	return &merged
-}
-
-func (s *conversationInterruptService) MarkResolved(id int64, lastResumeMessageID int64) error {
-	current := s.Get(id)
-	nextCount := 1
-	if current != nil {
-		nextCount = current.ResumeCount + 1
-	}
-	return repositories.ConversationInterruptRepository.Updates(sqls.DB(), id, map[string]any{
-		"status":                 "resolved",
-		"last_resume_message_id": lastResumeMessageID,
-		"resume_count":           nextCount,
-		"updated_at":             time.Now(),
-	})
-}
-
-func (s *conversationInterruptService) MarkCancelled(id int64, lastResumeMessageID int64) error {
-	current := s.Get(id)
-	nextCount := 1
-	if current != nil {
-		nextCount = current.ResumeCount + 1
-	}
-	return repositories.ConversationInterruptRepository.Updates(sqls.DB(), id, map[string]any{
-		"status":                 "cancelled",
-		"last_resume_message_id": lastResumeMessageID,
-		"resume_count":           nextCount,
-		"updated_at":             time.Now(),
-	})
-}
-
-func (s *conversationInterruptService) MarkExpired(id int64, lastResumeMessageID int64) error {
-	current := s.Get(id)
-	nextCount := 1
-	if current != nil {
-		nextCount = current.ResumeCount + 1
-	}
-	return repositories.ConversationInterruptRepository.Updates(sqls.DB(), id, map[string]any{
-		"status":                 "expired",
-		"last_resume_message_id": lastResumeMessageID,
-		"resume_count":           nextCount,
-		"updated_at":             time.Now(),
-	})
-}
-
-func (s *conversationInterruptService) MarkPendingAgain(id int64, interruptID, promptText string, lastResumeMessageID int64) error {
-	current := s.Get(id)
-	nextCount := 1
-	if current != nil {
-		nextCount = current.ResumeCount + 1
-	}
-	return repositories.ConversationInterruptRepository.Updates(sqls.DB(), id, map[string]any{
-		"status":                 "pending",
-		"interrupt_id":           strings.TrimSpace(interruptID),
-		"prompt_text":            strings.TrimSpace(promptText),
-		"last_resume_message_id": lastResumeMessageID,
-		"resume_count":           nextCount,
-		"updated_at":             time.Now(),
-	})
+	return nil
 }

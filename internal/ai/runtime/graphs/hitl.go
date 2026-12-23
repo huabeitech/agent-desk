@@ -6,18 +6,7 @@ import (
 	"agent-desk/internal/pkg/i18nx"
 )
 
-const (
-	InterruptTypeTicketCreationConfirmation = "ticket_creation_confirmation"
-	InterruptTypeHandoffConfirmation        = "handoff_confirmation"
-)
-
-var (
-	ConfirmOrCancelPrompt          = i18nx.Get("graph.confirmOrCancel")
-	NeedExplicitConfirmationPrompt = i18nx.Get("graph.needExplicitConfirmation")
-	ConfirmationExpiredReply       = i18nx.Get("graph.confirmationExpired")
-	CancelCreateTicketReply        = i18nx.Get("graph.cancelCreateTicket")
-	CancelHandoffReply             = i18nx.Get("graph.cancelHandoff")
-)
+var ConfirmationExpiredReply = i18nx.Get("graph.confirmationExpired")
 
 type ConfirmationDecision string
 
@@ -28,28 +17,11 @@ const (
 
 func ParseConfirmationDecision(value string) ConfirmationDecision {
 	value = strings.ToLower(strings.TrimSpace(value))
-	if value == "" {
-		return ""
-	}
-	confirmWords := []string{"确认", "是", "好的", "可以", "ok", "yes", "continue", "confirm", "继续", "同意"}
-	for _, item := range confirmWords {
-		if strings.Contains(value, item) {
-			return ConfirmationDecisionConfirm
-		}
-	}
-	cancelWords := []string{"取消", "不用", "不需要", "算了", "no", "cancel"}
-	for _, item := range cancelWords {
-		if strings.Contains(value, item) {
-			return ConfirmationDecisionCancel
-		}
+	switch strings.TrimSpace(strings.TrimRight(value, "。.!！")) {
+	case "确认", "确认执行", "同意", "继续", "是", "yes", "y", "confirm", "approve", "approved", "好的", "可以", "ok", "continue":
+		return ConfirmationDecisionConfirm
+	case "取消", "取消执行", "不同意", "拒绝", "否", "不要", "停止", "no", "n", "cancel", "reject", "rejected", "不用", "不需要", "算了", "不确认", "不是", "不可以", "不要继续":
+		return ConfirmationDecisionCancel
 	}
 	return ""
-}
-
-func IsCancellationReply(replyText string) bool {
-	replyText = strings.TrimSpace(replyText)
-	return strings.Contains(replyText, CancelCreateTicketReply) ||
-		strings.Contains(replyText, CancelHandoffReply) ||
-		strings.Contains(replyText, "已取消本次工单创建。") ||
-		strings.Contains(replyText, "已取消本次转人工。")
 }

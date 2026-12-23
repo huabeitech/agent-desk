@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	"agent-desk/internal/ai"
+	"agent-desk/internal/ai/provider"
 	ragchunk "agent-desk/internal/ai/rag/chunk"
 	"agent-desk/internal/ai/rag/vectordb"
 	"agent-desk/internal/models"
@@ -204,7 +204,7 @@ func firstNonEmptyString(values ...string) string {
 }
 
 func (s *index) EnsureCollection(ctx context.Context) error {
-	dimension, err := ai.Embedding.GetDimension(ctx)
+	dimension, err := provider.Embedding.GetDimension(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get embedding dimension: %w", err)
 	}
