@@ -286,3 +286,11 @@ Compose uses [docker/agent-desk.yaml](docker/agent-desk.yaml) as the in-containe
 - Enterprise AI Agent application frameworks
 
 If you are looking for a customer support system centered on AI Agents rather than a simple LLM chat box, this project is designed for that purpose.
+
+### Customer session key and security upgrade (#56)
+
+Single instances can leave customerSession.secret blank. The first start persists a random key in data/secrets/customer-session.key (under /app/data in Compose). Keep it outside public storage and back it up securely. Use an explicit key if the filesystem does not support hard links.
+
+For replicas, configure the same dedicated CUSTOMER_SESSION_SECRET with at least 32 random bytes before startup. Migrate shared JWT_SECRET or SESSION_SECRET settings to the dedicated variable. Short custom keys and corrupt key files block startup.
+
+Stop all old replicas together so they cannot keep accepting old keys. The server replaces published defaults even with an old YAML file. Rotation requires customer reauthentication and expired external credentials must be reissued by the integration. Chat history is retained. Review access logs if you used a published key.

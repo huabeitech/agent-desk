@@ -7,6 +7,7 @@ import {
   createOrMatchImConversation,
   ensureCustomerSession,
   fetchImMessages,
+  fetchImConversationDetail,
   fetchImWidgetConfig,
   markImMessageRead,
   sendImMessage,
@@ -152,6 +153,18 @@ function t(key: string) {
 export const useSupportChatStore = create<SupportChatStore>((set, get) => {
   const realtime = createRealtimeConnectionManager({
     createSocket: createImRealtimeConnection,
+    onError: () => {
+      // A failed WebSocket handshake hides the reason. Check via HTTP before reconnecting.
+      const id = get().conversation?.id
+      if (id && get().isOpen) {
+        void fetchImConversationDetail(id).catch((error) => {
+          if (get().conversation?.id === id && get().isOpen && error instanceof Error) {
+            set({ error: error.message })
+          }
+        })
+      }
+    },
+    onOpen: () => set({ error: "" }),
     canReconnect: () => Boolean(get().isOpen && get().conversation?.id),
     onStatusChange: (status) => {
       if (get().isOpen || status === "disconnected") {

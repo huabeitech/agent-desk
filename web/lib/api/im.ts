@@ -281,33 +281,39 @@ function createExchangeHeaders() {
   }
 }
 
-function createImHeaders() {
-  const sessionToken = getCustomerSessionToken()
-  if (!sessionToken) {
-    throw new Error(translateCurrentMessage("api.customerSessionNotReady"))
-  }
-  return {
-    ...createChannelHeaders(),
-    Authorization: `Bearer ${sessionToken}`,
-  }
-}
-
-function createRequestOptions(
-  init?: RequestInit
-): RequestInit & {
-  baseUrl?: string
-  skipAuth?: boolean
-  onResponse?: (response: Response) => void
-} {
-  return {
-    ...init,
-    skipAuth: true,
-    headers: {
-      ...createImHeaders(),
-      ...(init?.headers as Record<string, string> | undefined),
-    },
-    onResponse: applyCustomerSessionHeaders,
-    baseUrl: getRuntimeImConfig().baseUrl,
+// Only the authentication middleware can confirm that no handler ran.
+async function chatRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const { channelId, baseUrl } = getRuntimeImConfig()
+  const session = await ensureCustomerSession()
+  for (let attempt = 0; ; attempt++) {
+    const current = readCustomerSession()
+    if (!session || !current || current.channelId !== channelId || current.identityKey !== session.identityKey) {
+      throw new Error(translateCurrentMessage("api.customerSessionNotReady"))
+    }
+    let rejected = false
+    try {
+      return await request<T>(path, {
+        ...init,
+        baseUrl,
+        skipAuth: true,
+        headers: {
+          ...createChannelHeaders(),
+          Authorization: `Bearer ${current.customerSessionToken}`,
+        },
+        onResponse(response) {
+          rejected = response.headers.get("X-Customer-Session-Rejected") === "1"
+          if (!rejected && readCustomerSession()?.customerSessionToken === current.customerSessionToken) {
+            applyCustomerSessionHeaders(response)
+          }
+        },
+      })
+    } catch (error) {
+      if (!rejected || attempt > 0 || getRuntimeImConfig().channelId !== channelId) throw error
+      if (readCustomerSession()?.customerSessionToken === current.customerSessionToken) {
+        window.sessionStorage.removeItem(customerSessionKey(channelId))
+      }
+      await ensureCustomerSession()
+    }
   }
 }
 
@@ -349,6 +355,16 @@ export async function exchangeCustomerSession() {
   return session
 }
 
+const exchanges = new Map<string, Promise<ImCustomerSession>>()
+
+function exchangeOnce(key: string) {
+  const pending = exchanges.get(key)
+  if (pending) return pending
+  const next = exchangeCustomerSession().finally(() => exchanges.delete(key))
+  exchanges.set(key, next)
+  return next
+}
+
 export async function ensureCustomerSession() {
   const config = getRuntimeImConfig()
   const cached = readCustomerSession()
@@ -360,7 +376,7 @@ export async function ensureCustomerSession() {
     ) {
       return cached
     }
-    return exchangeCustomerSession()
+    return exchangeOnce(exchangeKey)
   }
 
   const externalId = config.externalId || getGuestId()
@@ -368,27 +384,24 @@ export async function ensureCustomerSession() {
   if (isCustomerSessionValid(cached, config.channelId, identityKey)) {
     return cached
   }
-  return exchangeCustomerSession()
+  return exchangeOnce(`${config.channelId}:${identityKey}`)
 }
 
 export function fetchImConversationDetail(id: number) {
-  return request<ImConversationDetail>(`/api/conversation/${id}`, {
-    ...createRequestOptions(),
-  })
+  return chatRequest<ImConversationDetail>(`/api/conversation/${id}`)
 }
 
 export function fetchImMessages(
   query?: Record<string, string | number | undefined>
 ) {
-  return request<PageResult<ImMessage>>(
-    `/api/message/list${toQueryString(query)}`,
-    createRequestOptions()
+  return chatRequest<PageResult<ImMessage>>(
+    `/api/message/list${toQueryString(query)}`
   )
 }
 
 export function createOrMatchImConversation() {
-  return request<ImConversation>("/api/conversation/create_or_match", {
-    ...createRequestOptions({ method: "POST" }),
+  return chatRequest<ImConversation>("/api/conversation/create_or_match", {
+    method: "POST",
   })
 }
 
@@ -406,11 +419,9 @@ export function fetchImWidgetConfig() {
 }
 
 export function closeImConversation(conversationId: number) {
-  return request<void>("/api/conversation/close", {
-    ...createRequestOptions({
-      method: "POST",
-      body: JSON.stringify({ conversationId }),
-    }),
+  return chatRequest<void>("/api/conversation/close", {
+    method: "POST",
+    body: JSON.stringify({ conversationId }),
   })
 }
 
@@ -421,20 +432,16 @@ export function sendImMessage(payload: {
   payload?: string
   clientMsgId?: string
 }) {
-  return request<ImMessage>("/api/message/send", {
-    ...createRequestOptions({
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+  return chatRequest<ImMessage>("/api/message/send", {
+    method: "POST",
+    body: JSON.stringify(payload),
   })
 }
 
 export function markImMessageRead(conversationId: number, messageId = 0) {
-  return request<void>("/api/message/read", {
-    ...createRequestOptions({
-      method: "POST",
-      body: JSON.stringify({ conversationId, messageId }),
-    }),
+  return chatRequest<void>("/api/message/read", {
+    method: "POST",
+    body: JSON.stringify({ conversationId, messageId }),
   })
 }
 
@@ -442,11 +449,9 @@ export function uploadImImage(conversationId: number, file: File) {
   const formData = new FormData()
   formData.set("conversationId", String(conversationId))
   formData.set("file", file)
-  return request<ImAsset>("/api/message/upload_image", {
-    ...createRequestOptions({
-      method: "POST",
-      body: formData,
-    }),
+  return chatRequest<ImAsset>("/api/message/upload_image", {
+    method: "POST",
+    body: formData,
   })
 }
 
@@ -454,10 +459,8 @@ export function uploadImAttachment(conversationId: number, file: File) {
   const formData = new FormData()
   formData.set("conversationId", String(conversationId))
   formData.set("file", file)
-  return request<ImAsset>("/api/message/upload_attachment", {
-    ...createRequestOptions({
-      method: "POST",
-      body: formData,
-    }),
+  return chatRequest<ImAsset>("/api/message/upload_attachment", {
+    method: "POST",
+    body: formData,
   })
 }

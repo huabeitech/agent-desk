@@ -20,6 +20,9 @@ func Init(configPath string) error {
 		slog.Error("init config failed", "error", err)
 		return err
 	}
+	if err := cfg.CustomerSession.InitSecret(); err != nil {
+		return err
+	}
 	config.SetCurrent(cfg)
 	i18nx.SetDefaultLocale(cfg.LanguageOrDefault())
 

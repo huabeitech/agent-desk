@@ -62,6 +62,7 @@ oidc:
   enabled: false
 
 customerSession:
-  secret: change-me
+  secret: ""
+  secretFile: /app/data/secrets/customer-session.key
   ttlMinutes: 120
   refreshThresholdMinutes: 30

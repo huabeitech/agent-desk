@@ -282,3 +282,11 @@ Compose 使用 [docker/agent-desk.yaml](docker/agent-desk.yaml) 作为容器内�
 - 面向企业场景的 AI Agent 应用框架
 
 如果你在寻找一个以 AI Agent 为中心，而不是仅仅把 LLM 嵌进聊天框的客服系统，这个项目就是为此设计的。
+
+### 客户会话密钥与安全升级（#56）
+
+单实例可以留空 customerSession.secret。首次启动会将随机密钥保存在 data/secrets/customer-session.key（Compose 中位于 /app/data），重启时复用。请将此文件保存在非公开的持久化目录中并安全备份。目录需支持创建硬链接，否则请显式配置密钥。
+
+多实例请在启动前统一设置 CUSTOMER_SESSION_SECRET，使用至少 32 字节的独立随机密钥。请将旧的 JWT_SECRET 或 SESSION_SECRET 迁移到专用变量。自定义密钥过短或密钥文件损坏时启动会失败。
+
+升级时请同时停掉所有旧实例，避免旧密钥继续生效。即使保留旧 YAML，历史公开默认密钥也会被替换。轮换后客户需要重新认证，已失效的外部身份凭据需要由接入方重新签发。历史聊天记录保留。若曾使用公开密钥，请检查访问记录。

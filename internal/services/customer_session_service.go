@@ -182,8 +182,6 @@ func (s *customerSessionService) verifyToken(rawToken string) (*customerSessionC
 		return []byte(secret), nil
 	}, jwt.WithExpirationRequired(), jwt.WithValidMethods([]string{
 		jwt.SigningMethodHS256.Alg(),
-		jwt.SigningMethodHS384.Alg(),
-		jwt.SigningMethodHS512.Alg(),
 	}))
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {

@@ -27,7 +27,8 @@ auth:
   credentialLockMinute: 15
 
 customerSession:
-  secret: replace-with-a-random-secret
+  secret: ""
+  secretFile: /app/data/secrets/customer-session.key
   ttlMinutes: 120
   refreshThresholdMinutes: 30
 

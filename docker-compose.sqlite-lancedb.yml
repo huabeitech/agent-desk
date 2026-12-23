@@ -8,4 +8,5 @@ services:
       - ./docker/agent-desk-sqlite-lancedb.yaml:/app/config/config.yaml:ro
       - ./data:/app/data
     environment:
+      CUSTOMER_SESSION_SECRET: ${CUSTOMER_SESSION_SECRET:-}
       TZ: Asia/Shanghai
