@@ -154,13 +154,34 @@ func (s *skillDefinitionService) normalizeSkillDefinitionRequest(req request.Cre
 		return nil, err
 	}
 	for _, toolCode := range toolWhitelist {
-		if err := ToolCatalogService.ValidateMCPToolCode(toolCode); err != nil {
+		if err := s.validateSkillToolCode(toolCode); err != nil {
 			return nil, err
 		}
 	}
 	normalized.Examples = examples
 	normalized.ToolWhitelist = toolWhitelist
 	return normalized, nil
+}
+
+func (s *skillDefinitionService) ListPublishedWorkflows() ([]repositories.PublishedWorkflowVersion, error) {
+	return repositories.AIWorkflowVersionRepository.ListPublishedOptions(sqls.DB())
+}
+
+func (s *skillDefinitionService) validateSkillToolCode(code string) error {
+	if strings.HasPrefix(code, toolx.WorkflowToolPrefix) {
+		version := AIWorkflowService.GetVersion(toolx.WorkflowToolVersionID(code))
+		if version != nil && version.Status == enums.StatusOk {
+			workflow := AIWorkflowService.Get(version.WorkflowID)
+			if workflow != nil && workflow.Status == enums.StatusOk && workflow.PublishedVersionID > 0 {
+				return nil
+			}
+		}
+		return errorsx.InvalidParamI18n("error.skill.workflowVersionUnavailable")
+	}
+	if toolx.IsRetiredSkillTool(code) {
+		return errorsx.InvalidParamI18n("error.skill.retiredTool")
+	}
+	return ToolCatalogService.ValidateToolCode(code)
 }
 
 func normalizeSkillStringArray(input []string) ([]string, error) {

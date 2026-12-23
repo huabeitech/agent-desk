@@ -2,9 +2,11 @@ package bootstrap
 
 import (
 	"agent-desk/internal/pkg/config"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestSQLiteFilePath(t *testing.T) {
@@ -75,5 +77,47 @@ func TestInitDB_UnsupportedType(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected error for unsupported db type, got nil")
+	}
+}
+
+func TestSQLiteConcurrentReadModifyWriteTransactions(t *testing.T) {
+	db, err := sql.Open("sqlite", sqliteDSN("file:"+filepath.Join(t.TempDir(), "concurrent.db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.Exec("CREATE TABLE counter (value INTEGER); INSERT INTO counter VALUES (0)"); err != nil {
+		t.Fatal(err)
+	}
+	const writers = 8
+	errs := make(chan error, writers)
+	for range writers {
+		go func() {
+			errs <- func() error {
+				tx, err := db.BeginTx(t.Context(), nil)
+				if err != nil {
+					return err
+				}
+				defer tx.Rollback()
+				var value int
+				if err = tx.QueryRow("SELECT value FROM counter").Scan(&value); err != nil {
+					return err
+				}
+				time.Sleep(time.Millisecond)
+				if _, err = tx.Exec("UPDATE counter SET value = ?", value+1); err != nil {
+					return err
+				}
+				return tx.Commit()
+			}()
+		}()
+	}
+	for range writers {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+	var value int
+	if err := db.QueryRow("SELECT value FROM counter").Scan(&value); err != nil || value != writers {
+		t.Fatalf("value=%d err=%v", value, err)
 	}
 }

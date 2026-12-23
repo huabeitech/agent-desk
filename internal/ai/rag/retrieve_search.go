@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"agent-desk/internal/ai"
+	"agent-desk/internal/ai/provider"
 	"agent-desk/internal/ai/rag/vectordb"
 	"agent-desk/internal/models"
 	"agent-desk/internal/pkg/enums"
@@ -21,7 +21,7 @@ func (s *retrieve) searchKnowledgeBaseVectors(ctx context.Context, req RetrieveR
 	trace := &RetrieveTrace{}
 
 	embeddingStartedAt := time.Now()
-	embeddingResult, err := ai.Embedding.GenerateEmbedding(ctx, req.Query)
+	embeddingResult, err := provider.Embedding.GenerateEmbedding(ctx, req.Query)
 	trace.EmbeddingMs = time.Since(embeddingStartedAt).Milliseconds()
 	if err != nil {
 		return nil, trace, fmt.Errorf("failed to generate query embedding: %w", err)

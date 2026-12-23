@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"agent-desk/internal/models"
+	"time"
 
 	"github.com/mlogclub/simple/sqls"
 	"gorm.io/gorm"
@@ -31,9 +32,9 @@ func (r *conversationInterruptRepository) GetByCheckPointID(db *gorm.DB, checkPo
 	return ret
 }
 
-func (r *conversationInterruptRepository) FindLatestPendingByConversationID(db *gorm.DB, conversationID int64) *models.ConversationInterrupt {
+func (r *conversationInterruptRepository) FindLatestPending(db *gorm.DB, conversationID, agentID int64) *models.ConversationInterrupt {
 	ret := &models.ConversationInterrupt{}
-	if err := db.Where("conversation_id = ? AND status = ?", conversationID, "pending").Order("id DESC").First(ret).Error; err != nil {
+	if err := db.Where("conversation_id = ? AND ai_agent_id = ? AND status = ?", conversationID, agentID, "pending").Order("id DESC").First(ret).Error; err != nil {
 		return nil
 	}
 	return ret
@@ -75,29 +76,33 @@ func (r *conversationInterruptRepository) Updates(db *gorm.DB, id int64, columns
 	return db.Model(&models.ConversationInterrupt{}).Where("id = ?", id).Updates(columns).Error
 }
 
-func (r *conversationInterruptRepository) UpsertByCheckPointID(db *gorm.DB, item *models.ConversationInterrupt) error {
-	current := r.GetByCheckPointID(db, item.CheckPointID)
-	if current == nil {
-		return r.Create(db, item)
+// ClaimPending compares the generation as well as status so a stale confirmation
+// cannot consume a checkpoint that has since been re-armed.
+func (r *conversationInterruptRepository) ClaimPending(db *gorm.DB, item *models.ConversationInterrupt, now time.Time) (bool, error) {
+	if item.Status != "pending" && item.Status != "debug_pending" {
+		return false, nil
 	}
-	columns := map[string]any{
-		"conversation_id":        item.ConversationID,
-		"ai_agent_id":            item.AIAgentID,
-		"agent_run_id":           item.AgentRunID,
-		"agent_step_id":          item.AgentStepID,
-		"source_message_id":      item.SourceMessageID,
-		"last_resume_message_id": item.LastResumeMessageID,
-		"workflow_run_id":        item.WorkflowRunID,
-		"workflow_node_id":       item.WorkflowNodeID,
-		"interrupt_id":           item.InterruptID,
-		"interrupt_type":         item.InterruptType,
-		"status":                 item.Status,
-		"prompt_text":            item.PromptText,
-		"request_data":           item.RequestData,
-		"check_point_data":       item.CheckPointData,
-		"resume_count":           item.ResumeCount,
-		"expires_at":             item.ExpiresAt,
-		"updated_at":             item.UpdatedAt,
+	result := db.Model(&models.ConversationInterrupt{}).
+		Where("id = ? AND conversation_id = ? AND ai_agent_id = ? AND status = ? AND resume_count = ?", item.ID, item.ConversationID, item.AIAgentID, item.Status, item.ResumeCount).
+		Where("expires_at IS NULL OR expires_at > ?", now).
+		Updates(map[string]any{"status": "processing", "updated_at": now})
+	return result.RowsAffected == 1, result.Error
+}
+
+func (r *conversationInterruptRepository) Transition(db *gorm.DB, item *models.ConversationInterrupt, from, to string) (bool, error) {
+	columns := map[string]any{"status": to, "updated_at": time.Now(), "resume_count": item.ResumeCount + 1}
+	if to == "pending" || to == "debug_pending" {
+		columns["request_data"] = item.RequestData
+		columns["prompt_text"] = item.PromptText
+		columns["interrupt_id"] = item.InterruptID
+		columns["workflow_node_id"] = item.WorkflowNodeID
+		columns["interrupt_type"] = item.InterruptType
 	}
-	return r.Updates(db, current.ID, columns)
+	result := db.Model(&models.ConversationInterrupt{}).Where("id = ? AND status = ? AND resume_count = ?", item.ID, from, item.ResumeCount).Updates(columns)
+	return result.RowsAffected == 1, result.Error
+}
+
+// Late delivery of a prompt must not overwrite a newer response.
+func (r *conversationInterruptRepository) AttachReply(db *gorm.DB, id int64, generation int, messageID int64) error {
+	return db.Model(&models.ConversationInterrupt{}).Where("id = ? AND resume_count = ?", id, generation).UpdateColumn("last_resume_message_id", messageID).Error
 }

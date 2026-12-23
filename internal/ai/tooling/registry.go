@@ -190,7 +190,7 @@ func definitionFromSpec(spec toolx.ToolSpec) Definition {
 }
 
 func objectSchema(properties map[string]any) map[string]any {
-	return map[string]any{"type": "object", "properties": properties}
+	return map[string]any{"type": "object", "properties": properties, "additionalProperties": false}
 }
 
 func requiredObjectSchema(required []string, properties map[string]any) map[string]any {

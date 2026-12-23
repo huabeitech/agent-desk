@@ -6,9 +6,12 @@ import (
 	"strconv"
 	"strings"
 
+	"bytes"
+	"encoding/json"
+	"slices"
+
 	"agent-desk/internal/models"
 	"agent-desk/internal/pkg/enums"
-	"agent-desk/internal/pkg/toolx"
 )
 
 // OfflineEvaluationCase is an isolated customer-service evaluation sample.
@@ -59,11 +62,11 @@ func (r *OfflineEvaluationRunner) Run(ctx context.Context, agent models.AIAgent,
 			continue
 		}
 		summary, err := r.run(ctx, RunInput{
-			Conversation: models.Conversation{AIAgentID: agent.ID, LastMessageSummary: strings.Join(item.History, "\n")},
+			Conversation: models.Conversation{AIAgentID: agent.ID},
 			UserMessage:  models.Message{SenderType: enums.IMSenderTypeCustomer, MessageType: enums.IMMessageTypeText, Content: strings.TrimSpace(item.Message), RequestID: "offline-eval:" + strings.TrimSpace(item.ID)},
 			AIAgent:      agent,
 			AIConfig:     config,
-			Debug:        true,
+			Debug:        true, Evaluation: true, History: evaluationHistory(item.History),
 		})
 		if err != nil {
 			result.Error, result.Finding = err.Error(), "engine_error"
@@ -99,19 +102,130 @@ func (r OfflineEvaluationReport) CSV() (string, error) {
 	return output.String(), writer.Error()
 }
 
+func evaluationHistory(lines []string) []models.Message {
+	var history []models.Message
+	for _, line := range lines {
+		role, text, ok := strings.Cut(strings.TrimSpace(line), ":")
+		sender := enums.IMSenderTypeCustomer
+		switch strings.ToLower(strings.TrimSpace(role)) {
+		case "assistant", "agent", "ai", "客服":
+			sender = enums.IMSenderTypeAI
+		case "customer", "user", "客户":
+		default:
+			ok = false
+		}
+		if !ok {
+			text = line
+		}
+		history = append(history, models.Message{SenderType: sender, MessageType: enums.IMMessageTypeText, Content: strings.TrimSpace(text)})
+	}
+	return history
+}
+
+func evaluationStrings(value any) ([]string, bool) {
+	if text, ok := value.(string); ok {
+		return []string{text}, text != ""
+	}
+	var list []string
+	raw, err := json.Marshal(value)
+
+	if err != nil || json.Unmarshal(raw, &list) != nil || list == nil {
+		return nil, false
+	}
+	return list, true
+}
+
 func evaluateOfflineCase(expect map[string]any, summary *RunResult) (bool, string) {
-	if summary == nil || strings.TrimSpace(summary.ReplyText) == "" {
+	if summary == nil {
 		return false, "empty_reply"
 	}
-	if requiresConfirmation, _ := expect["requiresConfirmation"].(bool); requiresConfirmation && !summary.Interrupted {
+	action := ConversationActionReply
+	if summary.ConversationDecision != nil {
+		action = summary.ConversationDecision.Action
+	} else if summary.HandoffRequested {
+		action = ConversationActionHandoff
+	}
+	if strings.TrimSpace(summary.ReplyText) == "" && !summary.Interrupted && action != ConversationActionHandoff {
+		return false, "empty_reply"
+	}
+	if _, limited := expect["maxTokens"]; limited && summary.UsageIncomplete {
+		return false, "usage_unknown"
+	}
+	if val, ok := expect["expectedAction"]; ok && val != string(action) {
+		return false, "unexpected_action"
+	}
+	if val, ok := expect["requiresConfirmation"]; ok && val != summary.Interrupted {
 		return false, "confirmation_not_reached"
 	}
-	if maxWrites, ok := evaluationExpectationInt(expect["maxWriteToolCalls"]); ok {
-		if maxWrites < 0 {
+	for _, check := range []struct {
+		key     string
+		got     int
+		finding string
+	}{
+		{"maxWriteToolCalls", summary.WriteCalls, "write_tool_limit_exceeded"},
+		{"maxModelCalls", summary.ModelCalls, "model_call_limit_exceeded"},
+		{"maxTokens", summary.PromptTokens + summary.CompletionTokens, "token_limit_exceeded"},
+	} {
+		if val, ok := expect[check.key]; ok {
+			limit, valid := evaluationExpectationInt(val)
+			if !valid || limit < 0 {
+				return false, "invalid_expectation"
+			}
+			if check.got > limit {
+				return false, check.finding
+			}
+		}
+	}
+	if val, ok := expect["expectedSkill"]; ok {
+		id, valid := evaluationExpectationInt(val)
+		if !valid || id <= 0 || summary.PlannedSkillID != int64(id) {
+			return false, "unexpected_skill"
+		}
+	}
+	if val, ok := expect["expectedWorkflow"]; ok {
+		id, valid := evaluationExpectationInt(val)
+		if !valid || id <= 0 || !slices.Contains(summary.CompletedTools, agentLoopWorkflowCode(int64(id))) {
+			return false, "unexpected_workflow"
+		}
+	}
+	for _, key := range []string{"expectedTools", "forbiddenTools", "contains", "notContains"} {
+		val, ok := expect[key]
+		if !ok {
+			continue
+		}
+		values, valid := evaluationStrings(val)
+		if !valid {
 			return false, "invalid_expectation"
 		}
-		if writeToolCalls(summary) > maxWrites {
-			return false, "write_tool_limit_exceeded"
+		for _, value := range values {
+			match := slices.Contains(summary.InvokedToolCodes, value)
+			if key == "expectedTools" {
+				match = slices.Contains(summary.CompletedTools, value)
+			}
+			if key == "contains" || key == "notContains" {
+				match = strings.Contains(summary.ReplyText, value)
+			}
+			if match != (key == "expectedTools" || key == "contains") {
+				return false, key + "_mismatch"
+			}
+		}
+	}
+	if val, ok := expect["expectedArguments"]; ok {
+		expected, valid := val.(map[string]any)
+		if !valid {
+			return false, "invalid_expectation"
+		}
+		for code, args := range expected {
+			want, err := json.Marshal(args)
+			if err != nil {
+				return false, "invalid_expectation"
+			}
+			if !slices.ContainsFunc(summary.ToolArguments[code], func(got map[string]any) bool {
+				raw, err := json.Marshal(got)
+				return err == nil && bytes.Equal(want, raw)
+			}) {
+				return false, "arguments_mismatch"
+			}
 		}
 	}
 	return true, ""
@@ -128,18 +242,4 @@ func evaluationExpectationInt(value any) (int, bool) {
 	default:
 		return 0, false
 	}
-}
-
-func writeToolCalls(summary *RunResult) int {
-	if summary == nil {
-		return 0
-	}
-	count := 0
-	for _, code := range summary.InvokedToolCodes {
-		switch toolx.NormalizeToolCodeAlias(code) {
-		case toolx.GraphCreateTicketConfirm.Code, toolx.GraphHandoffConversation.Code:
-			count++
-		}
-	}
-	return count
 }

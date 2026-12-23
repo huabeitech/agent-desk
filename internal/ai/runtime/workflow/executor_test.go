@@ -237,7 +237,11 @@ func TestExecutorResumeSkipsHandoffWhenConfirmationCancelled(t *testing.T) {
 		t.Fatalf("expected workflow to interrupt before handoff")
 	}
 
-	result, err := NewExecutor().Resume(context.Background(), input, interrupted.CheckPointData, "取消")
+	retry, err := NewExecutor().Resume(t.Context(), input, interrupted.CheckPointData, "确认吗？")
+	if err != nil || !retry.Interrupted {
+		t.Fatalf("ambiguous answer did not interrupt: %v", err)
+	}
+	result, err := NewExecutor().Resume(context.Background(), input, retry.CheckPointData, "不同意")
 	if err != nil {
 		t.Fatalf("resume workflow: %v", err)
 	}

@@ -21,6 +21,7 @@ type ApplicationRunInput struct {
 type ApplicationResumeInput struct {
 	ApplicationRunInput
 	CheckPointID string
+	ResumeCount  int
 	ResumeData   map[string]string
 }
 
@@ -58,19 +59,13 @@ func (s *AgentApplicationService) Resume(ctx context.Context, input ApplicationR
 		return nil, err
 	}
 	checkPointID := strings.TrimSpace(input.CheckPointID)
-	interrupt := svc.ConversationInterruptService.GetByCheckPointID(checkPointID)
-	if interrupt == nil || interrupt.ConversationID != req.Conversation.ID {
-		return nil, errorsx.InvalidParam("pending conversation interrupt does not exist")
-	}
-	if interrupt.AIAgentID > 0 && interrupt.AIAgentID != req.AIAgent.ID {
-		return nil, errorsx.InvalidParam("interrupt does not belong to agent")
-	}
 	return s.ResumePrepared(ctx, ResumeInput{
 		Conversation: req.Conversation,
 		UserMessage:  req.UserMessage,
 		AIAgent:      req.AIAgent,
 		AIConfig:     req.AIConfig,
 		CheckPointID: checkPointID,
+		ResumeCount:  input.ResumeCount,
 		ResumeData:   input.ResumeData,
 	})
 }

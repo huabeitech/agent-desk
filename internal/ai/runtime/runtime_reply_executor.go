@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	applicationruntime "agent-desk/internal/ai/application/runtime"
-	"agent-desk/internal/ai/runtime/graphs"
 	"agent-desk/internal/models"
 )
 
@@ -48,17 +47,11 @@ func (e *runtimeReplyExecutor) ResumePendingInterrupt(ctx context.Context, input
 			MessageID:      input.Message.ID,
 			AIAgentID:      input.AIAgent.ID,
 		},
+		ResumeCount:  input.PendingInterrupt.ResumeCount,
 		CheckPointID: strings.TrimSpace(input.PendingInterrupt.CheckPointID),
 		ResumeData: map[string]string{
 			strings.TrimSpace(input.PendingInterrupt.InterruptID): strings.TrimSpace(input.Message.Content),
 		},
 	})
 	return summary, err
-}
-
-func expiredInterruptSummary() *applicationruntime.RunResult {
-	return &applicationruntime.RunResult{
-		Status:    "expired",
-		ReplyText: graphs.ConfirmationExpiredReply,
-	}
 }

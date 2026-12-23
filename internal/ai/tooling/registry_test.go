@@ -92,8 +92,12 @@ func TestNormalizeCustomerReplyRejectsSecretAndNormalizesText(t *testing.T) {
 }
 
 func TestMCPExecutorAllowsSelectedToolThroughAuthorization(t *testing.T) {
-	executor := NewMCPExecutor(DefaultRegistry, nil)
-	_, _, err := executor.Execute(t.Context(), "knowledge/search", nil, Policy{
+	executor := NewMCPExecutor(nil)
+	def, err := DefaultRegistry.Resolve("knowledge/search")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = executor.ExecuteDefined(t.Context(), def, nil, Policy{
 		AllowedToolCodes:  []string{"knowledge/search"},
 		AllowedRiskLevels: []string{RiskLevelRead},
 	})

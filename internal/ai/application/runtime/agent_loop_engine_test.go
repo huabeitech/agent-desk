@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	ai "agent-desk/internal/ai"
+	"agent-desk/internal/ai/provider"
+	"agent-desk/internal/ai/runtime/graphs"
+	aitooling "agent-desk/internal/ai/tooling"
 	"agent-desk/internal/models"
 	"agent-desk/internal/pkg/dto/request"
 	"agent-desk/internal/pkg/enums"
@@ -28,10 +30,9 @@ func TestAgentLoopActivatesSkillInsideSameToolLoop(t *testing.T) {
 		Skills:       map[int64]models.SkillDefinition{skill.ID: skill},
 	}
 	state := agentLoopExecutionState{}
-	var calls []svc.AgentLoopToolCallInput
-	execute := NewAgentLoopEngine().toolSearchExecutor(RunInput{}, turn, &state, &calls)
+	execute := NewAgentLoopEngine().toolSearchExecutor(RunInput{}, turn, &state)
 
-	result, err := execute(context.Background(), ai.ToolCall{
+	result, err := execute(context.Background(), aitooling.ToolCall{
 		Name: "tool_search", Arguments: `{"toolCode":"skill/7","arguments":{}}`,
 	})
 	if err != nil {
@@ -40,8 +41,8 @@ func TestAgentLoopActivatesSkillInsideSameToolLoop(t *testing.T) {
 	if state.SkillContext.SkillID() != skill.ID || !strings.Contains(result, skill.Instruction) {
 		t.Fatalf("Skill was not activated in the Agent Loop: state=%#v result=%q", state, result)
 	}
-	if len(calls) != 1 || calls[0].ToolCode != "skill/7" || calls[0].Status != "completed" {
-		t.Fatalf("unexpected Skill audit: %#v", calls)
+	if len(state.Records) != 1 || state.Records[0].ToolCode != "skill/7" || state.Records[0].Status != "completed" {
+		t.Fatalf("unexpected Skill audit: %#v", state.Records)
 	}
 }
 
@@ -55,7 +56,7 @@ func TestAgentLoopRegistersDirectCapabilityAliases(t *testing.T) {
 	definitions := agentLoopToolDefinitions(turn)
 	names := make(map[string]bool, len(definitions))
 	for _, definition := range definitions {
-		names[definition.Name] = true
+		names[definition.Code] = true
 	}
 	for _, expected := range []string{
 		"tool_search",
@@ -90,9 +91,8 @@ func TestConversationDecisionIsStructuredAndValidated(t *testing.T) {
 
 func TestAgentLoopRecordsConversationDecision(t *testing.T) {
 	state := agentLoopExecutionState{}
-	var calls []svc.AgentLoopToolCallInput
-	execute := NewAgentLoopEngine().toolSearchExecutor(RunInput{}, agentLoopTurn{}, &state, &calls)
-	if _, err := execute(context.Background(), ai.ToolCall{
+	execute := NewAgentLoopEngine().toolSearchExecutor(RunInput{}, agentLoopTurn{}, &state)
+	if _, err := execute(context.Background(), aitooling.ToolCall{
 		Name: "conversation_decision", Arguments: `{"action":"handoff","reason":"customer requested a human","reply":"","handoffInitiator":"customer","handoffConfirmed":true}`,
 	}); err != nil {
 		t.Fatalf("record decision: %v", err)
@@ -100,8 +100,8 @@ func TestAgentLoopRecordsConversationDecision(t *testing.T) {
 	if state.Decision == nil || state.Decision.Action != ConversationActionHandoff {
 		t.Fatalf("decision was not stored: %#v", state.Decision)
 	}
-	if len(calls) != 1 || calls[0].ToolCode != "conversation_decision" || calls[0].Status != "completed" {
-		t.Fatalf("decision audit missing: %#v", calls)
+	if len(state.Records) != 1 || state.Records[0].ToolCode != "conversation_decision" || state.Records[0].Status != "completed" {
+		t.Fatalf("decision audit missing: %#v", state.Records)
 	}
 }
 
@@ -141,18 +141,17 @@ func TestAgentLoopDirectCapabilityAliasUsesSamePolicyBoundary(t *testing.T) {
 		Skills:       map[int64]models.SkillDefinition{skill.ID: skill},
 	}
 	state := agentLoopExecutionState{}
-	var calls []svc.AgentLoopToolCallInput
-	execute := NewAgentLoopEngine().toolSearchExecutor(RunInput{}, turn, &state, &calls)
+	execute := NewAgentLoopEngine().toolSearchExecutor(RunInput{}, turn, &state)
 
-	result, err := execute(context.Background(), ai.ToolCall{Name: "skill/7", Arguments: `{}`})
+	result, err := execute(context.Background(), aitooling.ToolCall{Name: "skill/7", Arguments: `{}`})
 	if err != nil {
 		t.Fatalf("execute direct capability alias: %v", err)
 	}
 	if state.SkillContext.SkillID() != skill.ID || !strings.Contains(result, skill.Instruction) {
 		t.Fatalf("direct capability was not routed through Skill activation: state=%#v result=%q", state, result)
 	}
-	if len(calls) != 1 || calls[0].ToolCode != "skill/7" || calls[0].Status != "completed" {
-		t.Fatalf("unexpected direct capability audit: %#v", calls)
+	if len(state.Records) != 1 || state.Records[0].ToolCode != "skill/7" || state.Records[0].Status != "completed" {
+		t.Fatalf("unexpected direct capability audit: %#v", state.Records)
 	}
 }
 
@@ -169,14 +168,14 @@ func TestAgentLoopInterruptsBeforeWriteMCPTool(t *testing.T) {
 		AIAgent:      models.AIAgent{AllowedMCPTools: string(configured)},
 	}
 	turn := agentLoopTurn{
+		Catalog:      map[string]aitooling.Definition{"crm/update_customer": {Code: "crm/update_customer", InputSchema: map[string]any{"type": "object"}}},
 		AllowedTools: []string{"crm/update_customer"},
 		ToolPolicy:   parseAgentLoopToolPolicy(`{"allowedRiskLevels":["read","write"]}`),
 	}
 	state := agentLoopExecutionState{}
-	var calls []svc.AgentLoopToolCallInput
-	execute := NewAgentLoopEngine().toolSearchExecutor(runInput, turn, &state, &calls)
+	execute := NewAgentLoopEngine().toolSearchExecutor(runInput, turn, &state)
 
-	_, err = execute(context.Background(), ai.ToolCall{
+	_, err = execute(context.Background(), aitooling.ToolCall{
 		Name: "tool_search", Arguments: `{"toolCode":"crm/update_customer","arguments":{"name":"Ada"}}`,
 	})
 	if err == nil {
@@ -190,8 +189,8 @@ func TestAgentLoopInterruptsBeforeWriteMCPTool(t *testing.T) {
 		state.Interrupted.Interrupts[0].PromptText != state.Interrupted.ReplyText {
 		t.Fatalf("unexpected customer confirmation prompt: %#v", state.Interrupted)
 	}
-	if len(calls) != 1 || calls[0].RiskLevel != "write" || !calls[0].RequireConfirm || calls[0].Status != "interrupted" {
-		t.Fatalf("unexpected MCP safety audit: %#v", calls)
+	if len(state.Records) != 1 || state.Records[0].RiskLevel != "write" || !state.Records[0].RequireConfirm || state.Records[0].Status != "interrupted" {
+		t.Fatalf("unexpected MCP safety audit: %#v", state.Records)
 	}
 }
 
@@ -209,17 +208,16 @@ func TestAgentLoopRejectsWriteMCPBeforeConfirmationWhenRiskIsNotAllowed(t *testi
 		ToolPolicy:   parseAgentLoopToolPolicy(`{"allowedRiskLevels":["read"]}`),
 	}
 	state := agentLoopExecutionState{}
-	var calls []svc.AgentLoopToolCallInput
-	execute := NewAgentLoopEngine().toolSearchExecutor(runInput, turn, &state, &calls)
+	execute := NewAgentLoopEngine().toolSearchExecutor(runInput, turn, &state)
 
-	_, err := execute(context.Background(), ai.ToolCall{
+	_, err := execute(context.Background(), aitooling.ToolCall{
 		Name: "tool_search", Arguments: `{"toolCode":"crm/update_customer","arguments":{"name":"Ada"}}`,
 	})
 	if err == nil || !strings.Contains(err.Error(), "risk level") {
 		t.Fatalf("expected MCP risk policy rejection, got %v", err)
 	}
-	if state.Interrupted != nil || len(calls) != 1 || calls[0].Status != "failed" {
-		t.Fatalf("disallowed MCP call should fail without a checkpoint: state=%#v calls=%#v", state, calls)
+	if state.Interrupted != nil || len(state.Records) != 1 || state.Records[0].Status != "failed" {
+		t.Fatalf("disallowed MCP call should fail without a checkpoint: state=%#v calls=%#v", state, state.Records)
 	}
 }
 
@@ -232,17 +230,16 @@ func TestAgentLoopRejectsWorkflowWhenWriteRiskIsNotAllowed(t *testing.T) {
 		},
 	}
 	state := agentLoopExecutionState{}
-	var calls []svc.AgentLoopToolCallInput
-	execute := NewAgentLoopEngine().toolSearchExecutor(RunInput{}, turn, &state, &calls)
+	execute := NewAgentLoopEngine().toolSearchExecutor(RunInput{}, turn, &state)
 
-	_, err := execute(context.Background(), ai.ToolCall{
+	_, err := execute(context.Background(), aitooling.ToolCall{
 		Name: "tool_search", Arguments: `{"toolCode":"workflow/23","arguments":{}}`,
 	})
 	if err == nil || !strings.Contains(err.Error(), "risk level") {
 		t.Fatalf("expected Workflow risk policy rejection, got %v", err)
 	}
-	if len(calls) != 1 || calls[0].Status != "failed" || calls[0].RiskLevel != "write" {
-		t.Fatalf("unexpected Workflow policy audit: %#v", calls)
+	if len(state.Records) != 1 || state.Records[0].Status != "failed" || state.Records[0].RiskLevel != "write" {
+		t.Fatalf("unexpected Workflow policy audit: %#v", state.Records)
 	}
 }
 
@@ -262,13 +259,13 @@ func TestAgentLoopConfirmationNormalizesHTMLAndKeepsUnknownPending(t *testing.T)
 	data := normalizeAgentLoopResumeData(enums.IMMessageTypeHTML, map[string]string{
 		"message": "<p>确认。</p>",
 	})
-	if got := parseAgentLoopConfirmation(firstAgentLoopResumeText(data)); got != agentLoopConfirmationConfirmed {
+	if got := graphs.ParseConfirmationDecision(firstAgentLoopResumeText(data)); got != graphs.ConfirmationDecisionConfirm {
 		t.Fatalf("expected HTML confirmation, got %v from %#v", got, data)
 	}
-	if got := parseAgentLoopConfirmation("取消！"); got != agentLoopConfirmationCancelled {
+	if got := graphs.ParseConfirmationDecision("取消！"); got != graphs.ConfirmationDecisionCancel {
 		t.Fatalf("expected cancellation, got %v", got)
 	}
-	if got := parseAgentLoopConfirmation("稍后再说"); got != agentLoopConfirmationUnknown {
+	if got := graphs.ParseConfirmationDecision("稍后再说"); got != "" {
 		t.Fatalf("ambiguous input must stay pending, got %v", got)
 	}
 }
@@ -302,10 +299,10 @@ func TestCompleteConfirmedMCPReplyGeneratesCustomerFacingAnswerWithoutTools(t *t
 	engine := NewAgentLoopEngine()
 	var systemPrompt string
 	var userPrompt string
-	engine.complete = func(_ context.Context, _ models.AIConfig, system, user string) (*ai.ChatCompletionResult, error) {
+	engine.complete = func(_ context.Context, _ models.AIConfig, system, user string) (*provider.ChatCompletionResult, error) {
 		systemPrompt = system
 		userPrompt = user
-		return &ai.ChatCompletionResult{
+		return &provider.ChatCompletionResult{
 			Content:          "当前服务端时间是 2026-07-28 11:51:52。",
 			ModelName:        "test-model",
 			PromptTokens:     20,
@@ -385,4 +382,41 @@ func TestAgentTurnPublishesAllConfiguredCapabilityKinds(t *testing.T) {
 func jsonInt64List(id int64) string {
 	data, _ := json.Marshal([]int64{id})
 	return strings.Trim(string(data), "[]")
+}
+
+func TestSkillWorkflowRequiresBothGrants(t *testing.T) {
+	const code = "workflow/23"
+	for _, tc := range []struct {
+		name, whitelist, wantError string
+		agentBound                 bool
+	}{
+		{"skill denies", `["system/server_time"]`, "active Skill", true},
+		{"agent denies", `["workflow/23"]`, "not configured for this Agent", false},
+		{"both allow", `["workflow/23"]`, "risk level", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			turn := agentLoopTurn{
+				AllowedTools: []string{"skill/7"},
+				Catalog:      map[string]aitooling.Definition{},
+				Skills:       map[int64]models.SkillDefinition{7: {ID: 7, Name: "售后", ToolWhitelist: tc.whitelist}},
+				ToolPolicy:   parseAgentLoopToolPolicy(`{"allowedRiskLevels":["read"]}`),
+			}
+			if tc.agentBound {
+				turn.AllowedTools = append(turn.AllowedTools, code)
+				turn.Catalog[code] = aitooling.Definition{Code: code, Name: "建单"}
+			}
+			state := agentLoopExecutionState{}
+			invoke := NewAgentLoopEngine().toolSearchExecutor(RunInput{}, turn, &state)
+			doc, err := invoke(t.Context(), aitooling.ToolCall{Name: "skill/7", Arguments: "{}"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(doc, code) != (tc.agentBound && tc.whitelist == `["workflow/23"]`) {
+				t.Fatalf("unexpected Skill document: %s", doc)
+			}
+			if _, err := invoke(t.Context(), aitooling.ToolCall{Name: code, Arguments: "{}"}); err == nil || !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("expected %q, got %v", tc.wantError, err)
+			}
+		})
+	}
 }

@@ -11,7 +11,7 @@ import (
 	"agent-desk/internal/models"
 	"agent-desk/internal/pkg/enums"
 
-	"agent-desk/internal/ai"
+	"agent-desk/internal/ai/provider"
 )
 
 func (s *index) buildDocumentChunkRequest(document models.KnowledgeDocument, knowledgeBase models.KnowledgeBase) *ragchunk.ChunkRequest {
@@ -50,7 +50,7 @@ func (s *index) prepareDocumentVectors(ctx context.Context, knowledgeBase models
 	directoryPath := loadKnowledgeDirectoryPath(document.DirectoryID)
 
 	for i, chunk := range chunks {
-		embeddingResult, err := ai.Embedding.GenerateEmbedding(ctx, chunk.Content)
+		embeddingResult, err := provider.Embedding.GenerateEmbedding(ctx, chunk.Content)
 		if err != nil {
 			slog.Error("Failed to generate embedding for chunk", "document_id", document.ID, "chunk_index", i, "error", err)
 			return nil, nil, 0, fmt.Errorf("failed to generate embedding for chunk %d: %w", i, err)

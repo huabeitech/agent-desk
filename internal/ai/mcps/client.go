@@ -50,12 +50,11 @@ func (c *Client) ListTools(ctx context.Context, cfg ServerConfig) ([]ToolInfo, e
 	}
 	defer closeFn()
 
-	result, err := session.ListTools(ctx, nil)
-	if err != nil {
-		return nil, i18nx.Errorf("error.mcp.listToolsFailed", err)
-	}
-	ret := make([]ToolInfo, 0, len(result.Tools))
-	for _, tool := range result.Tools {
+	ret := make([]ToolInfo, 0)
+	for tool, err := range session.Tools(ctx, nil) {
+		if err != nil {
+			return nil, i18nx.Errorf("error.mcp.listToolsFailed", err)
+		}
 		readOnlyHint := tool.Annotations != nil && tool.Annotations.ReadOnlyHint
 		ret = append(ret, ToolInfo{
 			Name:         tool.Name,

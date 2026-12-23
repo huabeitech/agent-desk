@@ -2,11 +2,11 @@ package runtime
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"strings"
 
 	applicationruntime "agent-desk/internal/ai/application/runtime"
-	"agent-desk/internal/ai/runtime/graphs"
 	"agent-desk/internal/models"
 	"agent-desk/internal/pkg/dto/request"
 	"agent-desk/internal/pkg/dto/response"
@@ -43,6 +43,9 @@ func DebugRunSkill(ctx context.Context, req request.SkillDebugRunRequest) (*resp
 	} else {
 		conversation = &models.Conversation{ID: req.ConversationID, AIAgentID: req.AIAgentID}
 	}
+	if conversation.AIAgentID > 0 && conversation.AIAgentID != req.AIAgentID {
+		return nil, errorsx.InvalidParamI18n("error.e0117")
+	}
 	message := models.Message{
 		ConversationID: req.ConversationID,
 		SenderType:     enums.IMSenderTypeCustomer,
@@ -59,6 +62,14 @@ func DebugRunSkill(ctx context.Context, req request.SkillDebugRunRequest) (*resp
 	if err != nil {
 		return buildSkillDebugRunResponse(req, summary, skill), err
 	}
+	if summary != nil && summary.Interrupted {
+		summary.CheckPointID = "debug:" + rand.Text()
+		item := buildConversationInterrupt(*conversation, message, debugAgent, summary)
+		item.Status = "debug_pending"
+		if err := svc.ConversationInterruptService.CreatePending(item); err != nil {
+			return nil, err
+		}
+	}
 	return buildSkillDebugRunResponse(req, summary, skill), nil
 }
 
@@ -72,7 +83,7 @@ func DebugResumeSkill(ctx context.Context, req request.SkillDebugResumeRequest) 
 		return nil, errorsx.InvalidParamI18n("error.e0008")
 	}
 	pendingInterrupt := svc.ConversationInterruptService.GetByCheckPointID(strings.TrimSpace(req.CheckPointID))
-	if pendingInterrupt == nil {
+	if pendingInterrupt == nil || pendingInterrupt.Status != "debug_pending" {
 		return nil, errorsx.InvalidParamI18n("error.e0014")
 	}
 	if pendingInterrupt.AIAgentID > 0 && pendingInterrupt.AIAgentID != req.AIAgentID {
@@ -82,12 +93,12 @@ func DebugResumeSkill(ctx context.Context, req request.SkillDebugResumeRequest) 
 	if conversationID <= 0 {
 		conversationID = pendingInterrupt.ConversationID
 	}
-	if conversationID <= 0 {
-		return nil, errorsx.InvalidParamI18n("error.e0116")
-	}
-	conversation := svc.ConversationService.Get(conversationID)
-	if conversation == nil {
-		return nil, errorsx.InvalidParamI18n("error.e0116")
+	conversation := &models.Conversation{AIAgentID: req.AIAgentID}
+	if conversationID > 0 {
+		conversation = svc.ConversationService.Get(conversationID)
+		if conversation == nil {
+			return nil, errorsx.InvalidParamI18n("error.e0116")
+		}
 	}
 	if conversation.AIAgentID > 0 && conversation.AIAgentID != req.AIAgentID {
 		return nil, errorsx.InvalidParamI18n("error.e0117")
@@ -97,35 +108,15 @@ func DebugResumeSkill(ctx context.Context, req request.SkillDebugResumeRequest) 
 		Conversation: *conversation,
 		AIAgent:      *aiAgent,
 		AIConfig:     *aiConfig,
+		UserMessage:  models.Message{ConversationID: conversationID, MessageType: enums.IMMessageTypeText, SenderType: enums.IMSenderTypeCustomer, Content: resumeText},
+		ResumeCount:  pendingInterrupt.ResumeCount,
 		CheckPointID: strings.TrimSpace(req.CheckPointID),
 		ResumeData: map[string]string{
 			strings.TrimSpace(pendingInterrupt.InterruptID): resumeText,
 		},
 		Debug: true,
 	})
-	if err != nil {
-		if isCheckpointMissingError(err) {
-			summary = &applicationruntime.RunResult{
-				Status:    "expired",
-				ReplyText: graphs.ConfirmationExpiredReply,
-			}
-			if pendingInterrupt.ID > 0 {
-				_ = svc.ConversationInterruptService.MarkExpired(pendingInterrupt.ID, 0)
-			}
-			return buildSkillDebugResumeResponse(req, summary, conversationID), nil
-		}
-		return buildSkillDebugResumeResponse(req, summary, conversationID), err
-	}
-	if pendingInterrupt.ID > 0 {
-		if summary != nil && summary.Interrupted {
-			_ = svc.ConversationInterruptService.MarkPendingAgain(pendingInterrupt.ID, firstInterruptID(summary), resolveInterruptPrompt(summary), 0)
-		} else if summary != nil && graphs.IsCancellationReply(summary.ReplyText) {
-			_ = svc.ConversationInterruptService.MarkCancelled(pendingInterrupt.ID, 0)
-		} else {
-			_ = svc.ConversationInterruptService.MarkResolved(pendingInterrupt.ID, 0)
-		}
-	}
-	return buildSkillDebugResumeResponse(req, summary, conversationID), nil
+	return buildSkillDebugResumeResponse(req, summary, conversationID), err
 }
 
 func buildSkillDebugRunResponse(req request.SkillDebugRunRequest, summary *applicationruntime.RunResult, skill *models.SkillDefinition) *response.SkillDebugRunResponse {

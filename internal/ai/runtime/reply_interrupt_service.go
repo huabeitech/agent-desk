@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	applicationruntime "agent-desk/internal/ai/application/runtime"
-	"agent-desk/internal/ai/runtime/graphs"
 	svc "agent-desk/internal/services"
 )
 
@@ -27,57 +26,32 @@ func (s *replyInterruptService) ResumePendingInterrupt(ctx context.Context, owne
 		PendingInterrupt: replyCtx.PendingInterrupt,
 	})
 	replyCtx.setSummary(summary)
-	if err != nil {
-		if isCheckpointMissingError(err) {
-			summary = expiredInterruptSummary()
-			replyCtx.setSummary(summary)
-			replyMessage, expireErr := owner.commit.CommitAIReply(replyCommitInput{
-				Conversation:  replyCtx.Conversation,
-				Message:       replyCtx.Message,
-				AIAgent:       replyCtx.AIAgent,
-				ReplyText:     summary.ReplyText,
-				ClientPrefix:  "ai_interrupt_expired",
-				WorkflowRunID: summary.WorkflowRunID,
-			})
-			if expireErr != nil {
-				return expireErr
-			}
-			lastResumeMessageID := int64(0)
-			if replyMessage != nil {
-				lastResumeMessageID = replyMessage.ID
-			}
-			if expireMarkErr := svc.ConversationInterruptService.MarkExpired(replyCtx.PendingInterrupt.ID, lastResumeMessageID); expireMarkErr != nil {
-				return expireMarkErr
-			}
-			return nil
-		}
+	if err != nil || summary == nil {
 		return err
 	}
-	if summary != nil && summary.Interrupted {
-		return s.HandleInterruptedResume(owner, replyCtx, summary)
+	prefix := "ai_resume"
+	reply := summary.ReplyText
+	if summary.Interrupted {
+		prefix = "ai_interrupt_resume"
+		reply = resolveInterruptPrompt(summary)
+	} else if summary.Status == "expired" {
+		prefix = "ai_interrupt_expired"
 	}
-	if summary != nil && strings.TrimSpace(summary.ReplyText) != "" {
-		replyMessage, err := owner.commit.CommitAIReply(replyCommitInput{
-			Conversation:  replyCtx.Conversation,
-			Message:       replyCtx.Message,
-			AIAgent:       replyCtx.AIAgent,
-			ReplyText:     summary.ReplyText,
-			ClientPrefix:  "ai_resume",
-			WorkflowRunID: summary.WorkflowRunID,
-		})
-		if err != nil {
-			return err
-		}
-		replyMessageID := int64(0)
-		if replyMessage != nil {
-			replyMessageID = replyMessage.ID
-		}
-		if graphs.IsCancellationReply(summary.ReplyText) {
-			return svc.ConversationInterruptService.MarkCancelled(replyCtx.PendingInterrupt.ID, replyMessageID)
-		}
-		return svc.ConversationInterruptService.MarkResolved(replyCtx.PendingInterrupt.ID, replyMessageID)
+	if strings.TrimSpace(reply) == "" {
+		return nil
 	}
-	return svc.ConversationInterruptService.MarkResolved(replyCtx.PendingInterrupt.ID, 0)
+	message, err := owner.commit.CommitAIReply(replyCommitInput{
+		Conversation:  replyCtx.Conversation,
+		Message:       replyCtx.Message,
+		AIAgent:       replyCtx.AIAgent,
+		ReplyText:     reply,
+		ClientPrefix:  prefix,
+		WorkflowRunID: summary.WorkflowRunID,
+	})
+	if err != nil || message == nil {
+		return err
+	}
+	return svc.ConversationInterruptService.AttachReply(replyCtx.PendingInterrupt.ID, replyCtx.PendingInterrupt.ResumeCount+1, message.ID)
 }
 
 func (s *replyInterruptService) HandleInterruptedSummary(owner *aiReplyService, replyCtx aiReplyContext, summary *applicationruntime.RunResult) error {
@@ -85,10 +59,10 @@ func (s *replyInterruptService) HandleInterruptedSummary(owner *aiReplyService, 
 	if pending != nil && pending.AgentRunID > 0 {
 		pending.AgentStepID = svc.AgentRunService.GetLatestStepID(pending.AgentRunID)
 	}
-	if err := svc.ConversationInterruptService.CreateOrUpdatePending(pending); err != nil {
+	if err := svc.ConversationInterruptService.CreatePending(pending); err != nil {
 		return err
 	}
-	pending = svc.ConversationInterruptService.GetByCheckPointID(summary.CheckPointID)
+
 	replyText := resolveInterruptPrompt(summary)
 	replyMessage, err := owner.commit.CommitAIReply(replyCommitInput{
 		Conversation:  replyCtx.Conversation,
@@ -102,29 +76,7 @@ func (s *replyInterruptService) HandleInterruptedSummary(owner *aiReplyService, 
 		return err
 	}
 	if replyMessage != nil && pending != nil {
-		return svc.ConversationInterruptService.MarkPendingAgain(pending.ID, pending.InterruptID, replyText, replyMessage.ID)
-	}
-	return nil
-}
-
-func (s *replyInterruptService) HandleInterruptedResume(owner *aiReplyService, replyCtx aiReplyContext, summary *applicationruntime.RunResult) error {
-	if replyCtx.PendingInterrupt == nil {
-		return fmt.Errorf("pending interrupt is required")
-	}
-	replyText := resolveInterruptPrompt(summary)
-	replyMessage, err := owner.commit.CommitAIReply(replyCommitInput{
-		Conversation:  replyCtx.Conversation,
-		Message:       replyCtx.Message,
-		AIAgent:       replyCtx.AIAgent,
-		ReplyText:     replyText,
-		ClientPrefix:  "ai_interrupt_resume",
-		WorkflowRunID: summary.WorkflowRunID,
-	})
-	if err != nil {
-		return err
-	}
-	if replyMessage != nil {
-		return svc.ConversationInterruptService.MarkPendingAgain(replyCtx.PendingInterrupt.ID, firstInterruptID(summary), replyText, replyMessage.ID)
+		return svc.ConversationInterruptService.AttachReply(pending.ID, 0, replyMessage.ID)
 	}
 	return nil
 }

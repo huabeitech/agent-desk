@@ -11,6 +11,7 @@ import (
 	"agent-desk/internal/pkg/dto/request"
 	"agent-desk/internal/pkg/dto/response"
 	"agent-desk/internal/pkg/enums"
+	"agent-desk/internal/pkg/toolx"
 	"agent-desk/internal/services"
 
 	"agent-desk/internal/pkg/httpx/params"
@@ -270,4 +271,21 @@ func SkillDefinitionPostDebug_resume(ctx *gin.Context) {
 		return
 	}
 	httpx.WriteJSON(ctx, resp)
+}
+
+func SkillDefinitionGetWorkflow_options(ctx *gin.Context) {
+	if _, err := services.AuthService.RequirePermission(ctx, constants.PermissionSkillDefinitionView); err != nil {
+		httpx.WriteJSON(ctx, err)
+		return
+	}
+	workflows, err := services.SkillDefinitionService.ListPublishedWorkflows()
+	if err != nil {
+		httpx.WriteJSON(ctx, httpx.JsonErrorMsg(ctx, "error.skill.workflowOptionsLoadFailed"))
+		return
+	}
+	options := make([]response.SkillWorkflowOption, 0, len(workflows))
+	for _, workflow := range workflows {
+		options = append(options, response.SkillWorkflowOption{ToolCode: toolx.WorkflowToolCode(workflow.ID), Title: workflow.Name, Version: workflow.Version})
+	}
+	httpx.WriteJSON(ctx, options)
 }

@@ -1,12 +1,15 @@
 package runtime
 
 import (
-	"agent-desk/internal/models"
 	"time"
+
+	"agent-desk/internal/models"
 )
 
 // RunInput is the normalized, fully prepared input for the Agent Loop.
 type RunInput struct {
+	Evaluation   bool
+	History      []models.Message
 	Conversation models.Conversation
 	UserMessage  models.Message
 	AIAgent      models.AIAgent
@@ -22,6 +25,7 @@ type ResumeInput struct {
 	AIAgent      models.AIAgent
 	AIConfig     models.AIConfig
 	CheckPointID string
+	ResumeCount  int
 	ResumeData   map[string]string
 	Debug        bool
 }
@@ -36,6 +40,11 @@ type InterruptContextSummary struct {
 
 // RunResult is the normalized Agent Loop result.
 type RunResult struct {
+	UsageIncomplete       bool
+	CompletedTools        []string
+	ModelCalls            int
+	WriteCalls            int
+	ToolArguments         map[string][]map[string]any
 	RunID                 string
 	Status                string
 	ReplyText             string
