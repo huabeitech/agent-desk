@@ -3,6 +3,7 @@ package services
 import (
 	"agent-desk/internal/models"
 	"agent-desk/internal/pkg/constants"
+	"agent-desk/internal/pkg/dto"
 	"agent-desk/internal/pkg/dto/response"
 	"agent-desk/internal/pkg/enums"
 	"agent-desk/internal/repositories"
@@ -71,69 +72,73 @@ func (s *permissionService) Delete(id int64) {
 	repositories.PermissionRepository.Delete(sqls.DB(), id)
 }
 
-func (s *permissionService) SyncBuiltinPermissions() (*response.PermissionSyncResponse, error) {
+func (s *permissionService) SyncBuiltinPermissions(operator *dto.AuthPrincipal) (*response.PermissionSyncResponse, error) {
 	result := &response.PermissionSyncResponse{}
-	err := sqls.WithTransaction(func(ctx *sqls.TxContext) error {
-		permissions := make(map[string]*models.Permission, len(constants.Permissions))
-		now := time.Now()
-
-		for _, spec := range constants.Permissions {
-			permission := repositories.PermissionRepository.FindOne(ctx.Tx, sqls.NewCnd().Eq("code", spec.Code))
-			if permission == nil {
-				permission = &models.Permission{
-					Name: spec.Name, Code: spec.Code, Type: spec.Type, GroupName: spec.GroupName,
-					Method: spec.Method, APIPath: spec.APIPath, SortNo: spec.SortNo,
-					Status: enums.StatusOk, IsBuiltin: true,
-					AuditFields: systemPermissionAuditFields(now),
-				}
-				if err := repositories.PermissionRepository.Create(ctx.Tx, permission); err != nil {
-					return err
-				}
-				result.Created++
-			} else {
-				if err := repositories.PermissionRepository.Updates(ctx.Tx, permission.ID, map[string]any{
-					"name": spec.Name, "type": spec.Type, "group_name": spec.GroupName,
-					"method": spec.Method, "api_path": spec.APIPath, "sort_no": spec.SortNo,
-					"status": enums.StatusOk, "is_builtin": true,
-					"update_user_id":   constants.SystemAuditUserID,
-					"update_user_name": constants.SystemAuditUserName, "updated_at": now,
-				}); err != nil {
-					return err
-				}
-				permission = repositories.PermissionRepository.Get(ctx.Tx, permission.ID)
-				result.Updated++
-			}
-			permissions[spec.Code] = permission
+	err := withGrantScope(operator, constants.PermissionPermissionSync, func(ctx *sqls.TxContext, scope *GrantScope) error {
+		if !scope.super {
+			return grantDenied()
 		}
-
-		for roleCode, specs := range constants.RolePermissions {
-			role := repositories.RoleRepository.GetByCode(ctx.Tx, roleCode)
-			if role == nil {
-				return fmt.Errorf("builtin role not found: %s", roleCode)
-			}
-			for _, spec := range specs {
-				permission := permissions[spec.Code]
-				if permission == nil {
-					return fmt.Errorf("builtin permission not found: %s", spec.Code)
-				}
-				if repositories.RolePermissionRepository.FindOne(ctx.Tx, sqls.NewCnd().Eq("role_id", role.ID).Eq("permission_id", permission.ID)) != nil {
-					continue
-				}
-				if err := repositories.RolePermissionRepository.Create(ctx.Tx, &models.RolePermission{
-					RoleID: role.ID, PermissionID: permission.ID,
-					AuditFields: systemPermissionAuditFields(now),
-				}); err != nil {
-					return err
-				}
-				result.RolePermissionsAdded++
-			}
-		}
-		return nil
+		return s.syncBuiltinPermissions(ctx, result)
 	})
-	if err != nil {
-		return nil, err
+	return result, err
+}
+
+func (s *permissionService) syncBuiltinPermissions(ctx *sqls.TxContext, result *response.PermissionSyncResponse) error {
+	permissions := make(map[string]*models.Permission, len(constants.Permissions))
+	now := time.Now()
+
+	for _, spec := range constants.Permissions {
+		permission := repositories.PermissionRepository.FindOne(ctx.Tx, sqls.NewCnd().Eq("code", spec.Code))
+		if permission == nil {
+			permission = &models.Permission{
+				Name: spec.Name, Code: spec.Code, Type: spec.Type, GroupName: spec.GroupName,
+				Method: spec.Method, APIPath: spec.APIPath, SortNo: spec.SortNo,
+				Status: enums.StatusOk, IsBuiltin: true,
+				AuditFields: systemPermissionAuditFields(now),
+			}
+			if err := repositories.PermissionRepository.Create(ctx.Tx, permission); err != nil {
+				return err
+			}
+			result.Created++
+		} else {
+			if err := repositories.PermissionRepository.Updates(ctx.Tx, permission.ID, map[string]any{
+				"name": spec.Name, "type": spec.Type, "group_name": spec.GroupName,
+				"method": spec.Method, "api_path": spec.APIPath, "sort_no": spec.SortNo,
+				"status": enums.StatusOk, "is_builtin": true,
+				"update_user_id":   constants.SystemAuditUserID,
+				"update_user_name": constants.SystemAuditUserName, "updated_at": now,
+			}); err != nil {
+				return err
+			}
+			permission = repositories.PermissionRepository.Get(ctx.Tx, permission.ID)
+			result.Updated++
+		}
+		permissions[spec.Code] = permission
 	}
-	return result, nil
+
+	for roleCode, specs := range constants.RolePermissions {
+		role := repositories.RoleRepository.GetByCode(ctx.Tx, roleCode)
+		if role == nil {
+			return fmt.Errorf("builtin role not found: %s", roleCode)
+		}
+		for _, spec := range specs {
+			permission := permissions[spec.Code]
+			if permission == nil {
+				return fmt.Errorf("builtin permission not found: %s", spec.Code)
+			}
+			if repositories.RolePermissionRepository.FindOne(ctx.Tx, sqls.NewCnd().Eq("role_id", role.ID).Eq("permission_id", permission.ID)) != nil {
+				continue
+			}
+			if err := repositories.RolePermissionRepository.Create(ctx.Tx, &models.RolePermission{
+				RoleID: role.ID, PermissionID: permission.ID,
+				AuditFields: systemPermissionAuditFields(now),
+			}); err != nil {
+				return err
+			}
+			result.RolePermissionsAdded++
+		}
+	}
+	return nil
 }
 
 func systemPermissionAuditFields(now time.Time) models.AuditFields {

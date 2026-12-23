@@ -2450,6 +2450,8 @@
     "empty": "没有匹配的权限数据"
   },
   "role": {
+    "readOnly": "只读",
+    "outsideScope": "该角色超出你的授权范围，请联系超级管理员。",
     "dragSort": "拖拽排序 {name}",
     "system": "系统",
     "processing": "处理中...",

@@ -93,6 +93,14 @@ func TestWebCustomerSessionLifecycle(t *testing.T) {
 			if ctx.Writer.Header().Get("X-Customer-Session-Token") == "" || ctx.Writer.Header().Get("X-Customer-Session-Expires-At") == "" {
 				t.Fatal("missing refresh headers")
 			}
+			cfg := config.GetCurrent()
+			original := cfg.CustomerSession.Secret
+			cfg.CustomerSession.Secret = "rotated"
+			_, verifyErr := sessions.VerifyRequest(ctx, channel)
+			cfg.CustomerSession.Secret = original
+			if verifyErr == nil {
+				t.Fatal("accepted token after rotation")
+			}
 			other := *channel
 			other.ID++
 			if _, err := sessions.VerifyRequest(ctx, &other); err == nil {

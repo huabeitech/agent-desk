@@ -238,6 +238,10 @@ func (s *wsService) writePump(session *ClientSession) {
 				return
 			}
 		case <-ticker.C:
+			// Catch changes committed on another instance and expired overrides.
+			if session.Principal != nil && !AuthService.stillAuthorized(session.Principal) {
+				return
+			}
 			_ = session.Conn.SetWriteDeadline(time.Now().Add(realtimeWriteWait))
 			if err := session.Conn.WriteMessage(websocket.PingMessage, nil); err != nil {
 				return
@@ -742,4 +746,23 @@ func formatWsTime(t *time.Time) string {
 		return ""
 	}
 	return t.Format(time.DateTime)
+}
+
+// Snapshot under the lock, then close outside it because closeSession unregisters.
+func (s *wsService) disconnectUsers(ids []int64) {
+	selected := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		selected[id] = true
+	}
+	s.manager.mu.RLock()
+	var sessions []*ClientSession
+	for _, session := range s.manager.sessions {
+		if session.Principal != nil && selected[session.Principal.UserID] {
+			sessions = append(sessions, session)
+		}
+	}
+	s.manager.mu.RUnlock()
+	for _, session := range sessions {
+		s.closeSession(session)
+	}
 }

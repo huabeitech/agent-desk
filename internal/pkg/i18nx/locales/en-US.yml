@@ -517,3 +517,7 @@ tool.graph.prepareTicketDraft.param.currentAttempt: "Current attempted troublesh
 error.skill.workflowVersionUnavailable: "The workflow version is unavailable."
 error.skill.retiredTool: "This tool has been retired. Select a published workflow or another available tool."
 error.skill.workflowOptionsLoadFailed: "The published workflows could not be loaded."
+
+error.auth.grantScope: "This user, role or permission is outside your management scope. Contact a super administrator."
+error.auth.lastAdmin: "At least one active super administrator is required."
+error.auth.grantFailed: "Could not verify access or save changes. Refresh and try again."

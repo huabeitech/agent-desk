@@ -204,6 +204,7 @@ func (a AuthConfig) IsPasswordLoginEnabled() bool {
 }
 
 type CustomerSessionConfig struct {
+	SecretFile              string `yaml:"secretFile"`
 	Secret                  string `yaml:"secret"`
 	TTLMinutes              int    `yaml:"ttlMinutes"`
 	RefreshThresholdMinutes int    `yaml:"refreshThresholdMinutes"`
@@ -469,6 +470,7 @@ func bindConfigDefaults(v *viper.Viper) {
 	v.SetDefault("auth.maxFailedAttempts", 5)
 	v.SetDefault("auth.maxFailedAttemptsPerIP", 0)
 	v.SetDefault("auth.credentialLockMinute", 15)
+	v.SetDefault("customerSession.secretFile", "data/secrets/customer-session.key")
 	v.SetDefault("customerSession.ttlMinutes", 120)
 	v.SetDefault("customerSession.refreshThresholdMinutes", 30)
 	v.SetDefault("storage.default", "local")

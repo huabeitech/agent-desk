@@ -30,9 +30,15 @@ func PermissionAnyList(ctx *gin.Context) {
 	}
 
 	list, paging := services.PermissionService.FindPageByCnd(cnd)
+	scope, err := services.CurrentGrantScope(services.AuthService.GetAuthPrincipal(ctx))
+	if err != nil {
+		httpx.WriteJSON(ctx, err)
+		return
+	}
 	results := make([]response.PermissionResponse, 0, len(list))
 	for _, item := range list {
 		results = append(results, response.PermissionResponse{
+			CanGrant:  scope.CanGrant(item.ID),
 			ID:        item.ID,
 			Name:      item.Name,
 			Code:      item.Code,
@@ -76,11 +82,12 @@ func PermissionGetBy(ctx *gin.Context) {
 }
 
 func PermissionPostSync(ctx *gin.Context) {
-	if _, err := services.AuthService.RequirePermission(ctx, constants.PermissionPermissionSync); err != nil {
+	operator, err := services.AuthService.RequirePermission(ctx, constants.PermissionPermissionSync)
+	if err != nil {
 		httpx.WriteJSON(ctx, err)
 		return
 	}
-	result, err := services.PermissionService.SyncBuiltinPermissions()
+	result, err := services.PermissionService.SyncBuiltinPermissions(operator)
 	if err != nil {
 		httpx.WriteJSON(ctx, err)
 		return
