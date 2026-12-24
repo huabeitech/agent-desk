@@ -144,12 +144,12 @@ func ChannelPostCreate(ctx *gin.Context) {
 		httpx.WriteJSON(ctx, err)
 		return
 	}
-	item, err := services.ChannelService.CreateChannel(req, operator)
+	created, err := services.ChannelService.CreateChannelWithSecret(req, operator)
 	if err != nil {
 		httpx.WriteJSON(ctx, err)
 		return
 	}
-	httpx.WriteJSON(ctx, buildChannelResponse(item))
+	httpx.WriteJSON(ctx, response.CreatedChannelResponse{ChannelResponse: buildChannelResponse(created.Channel), GeneratedSecret: created.GeneratedSecret})
 }
 
 func ChannelPostUpdate(ctx *gin.Context) {

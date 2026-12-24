@@ -48,64 +48,46 @@ type WebChannelConfig = {
   themeColor?: string
   position?: "left" | "right"
   width?: string
-  userTokenSecret?: string
 }
 
 type WechatMPChannelConfig = {
   title?: string
   subtitle?: string
   themeColor?: string
-  userTokenSecret?: string
 }
 
 type TelegramChannelConfig = {
-  botToken?: string
   botUsername?: string
-  webhookSecret?: string
 }
 
 type ZaloOAChannelConfig = {
   appId?: string
   oaId?: string
-  secretKey?: string
-  accessToken?: string
-  refreshToken?: string
-  webhookSecret?: string
 }
 
 type EmailChannelConfig = {
   emailAddress?: string
   senderName?: string
   provider?: string
-  apiKey?: string
   smtpHost?: string
   smtpPort?: number
   smtpUser?: string
-  smtpPassword?: string
-  webhookSecret?: string
 }
 
 type SlackChannelConfig = {
-  botToken?: string
-  signingSecret?: string
   appId?: string
   teamId?: string
   teamName?: string
   defaultChannel?: string
-  webhookSecret?: string
 }
 
 type LarkChannelConfig = {
   appId?: string
-  appSecret?: string
-  verificationToken?: string
 }
 
 type DiscordChannelConfig = {
   guildId?: string
   guildName?: string
-  botToken?: string
-  webhookSecret?: string
 }
 
 function getDefaultWebChannelConfig(t: Translate): Required<WebChannelConfig> {
@@ -115,11 +97,14 @@ function getDefaultWebChannelConfig(t: Translate): Required<WebChannelConfig> {
     themeColor: "#2563eb",
     position: "right",
     width: "380px",
-    userTokenSecret: "",
   }
 }
 
-function createSchema(t: Translate) {
+function hasSecret(item: AdminChannel | null, kind: string, key: string) {
+  return item?.channelType === kind && item.configuredSecrets?.[key] === true
+}
+
+function createSchema(t: Translate, item: AdminChannel | null) {
   return z
     .object({
       channelType: z.enum(["web", "wechat_mp", "wxwork_kf", "telegram", "zalo_oa", "email", "slack", "lark", "discord"], t("channel.typeRequired")),
@@ -160,7 +145,6 @@ function createSchema(t: Translate) {
       widgetThemeColor: z.string().trim(),
       widgetPosition: z.enum(["left", "right"]),
       widgetWidth: z.string().trim(),
-      userTokenSecret: z.string().trim(),
       remark: z.string().trim(),
     })
     .superRefine((values, ctx) => {
@@ -178,28 +162,28 @@ function createSchema(t: Translate) {
           message: t("channel.emailAddressRequired"),
         })
       }
-      if (values.channelType === "telegram" && !values.botToken.trim()) {
+      if (values.channelType === "telegram" && (!values.botToken.trim() && !hasSecret(item, values.channelType, "botToken"))) {
         ctx.addIssue({
           code: "custom",
           path: ["botToken"],
-          message: "Telegram Bot Token is required",
+          message: t("channel.botTokenRequired"),
         })
       }
-      if (values.channelType === "zalo_oa" && !values.zaloAccessToken.trim()) {
+      if (values.channelType === "zalo_oa" && (!values.zaloAccessToken.trim() && !hasSecret(item, values.channelType, "accessToken"))) {
         ctx.addIssue({
           code: "custom",
           path: ["zaloAccessToken"],
-          message: "Zalo OA Access Token is required",
+          message: t("channel.zaloAccessTokenRequired"),
         })
       }
-      if (values.channelType === "slack" && !values.slackBotToken.trim()) {
+      if (values.channelType === "slack" && (!values.slackBotToken.trim() && !hasSecret(item, values.channelType, "botToken"))) {
         ctx.addIssue({
           code: "custom",
           path: ["slackBotToken"],
           message: t("channel.slackBotTokenRequired"),
         })
       }
-      if (values.channelType === "lark" && (!values.larkAppId.trim() || !values.larkAppSecret.trim())) {
+      if (values.channelType === "lark" && (!values.larkAppId.trim() || (!values.larkAppSecret.trim() && !hasSecret(item, values.channelType, "appSecret")))) {
         ctx.addIssue({
           code: "custom",
           path: ["larkAppId"],
@@ -248,7 +232,6 @@ type EditForm = {
   widgetThemeColor: string
   widgetPosition: "left" | "right"
   widgetWidth: string
-  userTokenSecret: string
   remark: string
 }
 
@@ -293,7 +276,6 @@ function createEmptyForm(t: Translate): EditForm {
     widgetThemeColor: defaultWebChannelConfig.themeColor,
     widgetPosition: defaultWebChannelConfig.position,
     widgetWidth: defaultWebChannelConfig.width,
-    userTokenSecret: "",
     remark: "",
   }
 }
@@ -315,9 +297,7 @@ function parseTelegramChannelConfig(configJson: string): TelegramChannelConfig {
   try {
     const parsed = JSON.parse(configJson) as TelegramChannelConfig
     return {
-      botToken: parsed.botToken?.trim() || "",
       botUsername: parsed.botUsername?.trim() || "",
-      webhookSecret: parsed.webhookSecret?.trim() || "",
     }
   } catch {
     return {}
@@ -331,10 +311,6 @@ function parseZaloOAChannelConfig(configJson: string): ZaloOAChannelConfig {
     return {
       appId: parsed.appId?.trim() || "",
       oaId: parsed.oaId?.trim() || "",
-      secretKey: parsed.secretKey?.trim() || "",
-      accessToken: parsed.accessToken?.trim() || "",
-      refreshToken: parsed.refreshToken?.trim() || "",
-      webhookSecret: parsed.webhookSecret?.trim() || "",
     }
   } catch {
     return {}
@@ -346,13 +322,10 @@ function parseSlackChannelConfig(configJson: string): SlackChannelConfig {
   try {
     const parsed = JSON.parse(configJson) as SlackChannelConfig
     return {
-      botToken: parsed.botToken?.trim() || "",
-      signingSecret: parsed.signingSecret?.trim() || "",
       appId: parsed.appId?.trim() || "",
       teamId: parsed.teamId?.trim() || "",
       teamName: parsed.teamName?.trim() || "",
       defaultChannel: parsed.defaultChannel?.trim() || "",
-      webhookSecret: parsed.webhookSecret?.trim() || "",
     }
   } catch {
     return {}
@@ -365,8 +338,6 @@ function parseLarkChannelConfig(configJson: string): LarkChannelConfig {
     const parsed = JSON.parse(configJson) as LarkChannelConfig
     return {
       appId: parsed.appId?.trim() || "",
-      appSecret: parsed.appSecret?.trim() || "",
-      verificationToken: parsed.verificationToken?.trim() || "",
     }
   } catch {
     return {}
@@ -380,8 +351,6 @@ function parseDiscordChannelConfig(configJson: string): DiscordChannelConfig {
     return {
       guildId: parsed.guildId?.trim() || "",
       guildName: parsed.guildName?.trim() || "",
-      botToken: parsed.botToken?.trim() || "",
-      webhookSecret: parsed.webhookSecret?.trim() || "",
     }
   } catch {
     return {}
@@ -396,12 +365,9 @@ function parseEmailChannelConfig(configJson: string): EmailChannelConfig {
       emailAddress: parsed.emailAddress?.trim() || "",
       senderName: parsed.senderName?.trim() || "",
       provider: parsed.provider?.trim() || "",
-      apiKey: parsed.apiKey?.trim() || "",
       smtpHost: parsed.smtpHost?.trim() || "",
       smtpPort: parsed.smtpPort,
       smtpUser: parsed.smtpUser?.trim() || "",
-      smtpPassword: parsed.smtpPassword?.trim() || "",
-      webhookSecret: parsed.webhookSecret?.trim() || "",
     }
   } catch {
     return {}
@@ -423,7 +389,6 @@ function parseWebChannelConfig(configJson: string, t: Translate): Required<WebCh
         parsed.themeColor?.trim() || defaultWebChannelConfig.themeColor,
       position,
       width: parsed.width?.trim() || defaultWebChannelConfig.width,
-      userTokenSecret: parsed.userTokenSecret?.trim() || "",
     }
   } catch {
     return defaultWebChannelConfig
@@ -436,7 +401,6 @@ function parseWechatMPChannelConfig(configJson: string, t: Translate): Required<
     title: t("channel.defaultTitleWechat"),
     subtitle: defaultWebChannelConfig.subtitle,
     themeColor: defaultWebChannelConfig.themeColor,
-    userTokenSecret: "",
   }
   if (!configJson.trim()) {
     return fallback
@@ -448,7 +412,6 @@ function parseWechatMPChannelConfig(configJson: string, t: Translate): Required<
       subtitle: parsed.subtitle?.trim() ?? fallback.subtitle,
       themeColor:
         parsed.themeColor?.trim() || defaultWebChannelConfig.themeColor,
-      userTokenSecret: parsed.userTokenSecret?.trim() || "",
     }
   } catch {
     return fallback
@@ -513,44 +476,39 @@ function buildForm(item: AdminChannel | null, t: Translate): EditForm {
 		aiAgentRolloutPercent: item.aiAgentRolloutPercent || 100,
     name: item.name,
     openKfId: parseOpenKfId(item.configJson),
-    botToken: telegramConfig?.botToken ?? "",
+    botToken: "",
     botUsername: telegramConfig?.botUsername ?? "",
-    webhookSecret:
-      telegramConfig?.webhookSecret ??
-      zaloConfig?.webhookSecret ??
-      discordConfig?.webhookSecret ??
-      "",
+    webhookSecret: "",
     zaloAppId: zaloConfig?.appId ?? "",
     zaloOaId: zaloConfig?.oaId ?? "",
-    zaloAccessToken: zaloConfig?.accessToken ?? "",
-    zaloSecretKey: zaloConfig?.secretKey ?? "",
+    zaloAccessToken: "",
+    zaloSecretKey: "",
     emailAddress: emailConfig?.emailAddress ?? "",
     senderName: emailConfig?.senderName ?? "",
     emailProvider: emailConfig?.provider || "default",
-    emailApiKey: emailConfig?.apiKey ?? "",
+    emailApiKey: "",
     smtpHost: emailConfig?.smtpHost ?? "",
     smtpPort: emailConfig?.smtpPort ?? 587,
     smtpUser: emailConfig?.smtpUser ?? "",
-    smtpPassword: emailConfig?.smtpPassword ?? "",
-    slackBotToken: slackConfig?.botToken ?? "",
-    slackSigningSecret: slackConfig?.signingSecret ?? "",
+    smtpPassword: "",
+    slackBotToken: "",
+    slackSigningSecret: "",
     slackAppId: slackConfig?.appId ?? "",
     slackTeamId: slackConfig?.teamId ?? "",
     slackTeamName: slackConfig?.teamName ?? "",
     slackDefaultChannel: slackConfig?.defaultChannel ?? "",
     discordGuildId: discordConfig?.guildId ?? "",
     discordGuildName: discordConfig?.guildName ?? "",
-    discordBotToken: discordConfig?.botToken ?? "",
+    discordBotToken: "",
     larkAppId: larkConfig?.appId ?? "",
-    larkAppSecret: larkConfig?.appSecret ?? "",
-    larkVerificationToken: larkConfig?.verificationToken ?? "",
+    larkAppSecret: "",
+    larkVerificationToken: "",
 
     widgetTitle: wechatConfig?.title ?? webConfig.title,
     widgetSubtitle: wechatConfig?.subtitle ?? webConfig.subtitle,
     widgetThemeColor: wechatConfig?.themeColor ?? webConfig.themeColor,
     widgetPosition: webConfig.position,
     widgetWidth: webConfig.width,
-    userTokenSecret: wechatConfig?.userTokenSecret ?? webConfig.userTokenSecret,
     remark: item.remark || "",
   }
 }
@@ -565,7 +523,6 @@ function buildPayload(form: EditForm, status: number, t: Translate): CreateAdmin
     subtitle: form.widgetSubtitle.trim(),
     themeColor:
       form.widgetThemeColor.trim() || defaultWebChannelConfig.themeColor,
-    userTokenSecret: form.userTokenSecret.trim(),
   }
   const configJson =
     channelType === "wxwork_kf"
@@ -625,7 +582,6 @@ function buildPayload(form: EditForm, status: number, t: Translate): CreateAdmin
                   ...webLikeConfig,
                   position: form.widgetPosition || defaultWebChannelConfig.position,
                   width: form.widgetWidth.trim() || defaultWebChannelConfig.width,
-                  userTokenSecret: form.userTokenSecret.trim(),
                 })
   return {
     channelType,
@@ -675,7 +631,10 @@ function ChannelFormBody({
   const t = useI18n()
   const formId = "channel-edit-form"
   const emptyForm = useMemo(() => createEmptyForm(t), [t])
-  const schema = useMemo(() => createSchema(t), [t])
+  const [channelDetail, setChannelDetail] = useState<AdminChannel | null>(null)
+  const [resetting, setResetting] = useState(false)
+  const [newSecret, setNewSecret] = useState("")
+  const schema = useMemo(() => createSchema(t, channelDetail), [t, channelDetail])
   const resolver = useMemo(
     () =>
       zodResolver(schema as never) as Resolver<
@@ -690,7 +649,6 @@ function ChannelFormBody({
   const [wxWorkKFAccounts, setWxWorkKFAccounts] = useState<WxWorkKFAccount[]>([])
   const [wxWorkKFAccountsLoading, setWxWorkKFAccountsLoading] = useState(false)
   const [wxWorkKFAccountsError, setWxWorkKFAccountsError] = useState("")
-  const [channelDetail, setChannelDetail] = useState<AdminChannel | null>(null)
 	const [rollingBackRollout, setRollingBackRollout] = useState(false)
   const [currentStatus, setCurrentStatus] = useState(0)
   const form = useForm<
@@ -712,7 +670,11 @@ function ChannelFormBody({
   const channelType = useWatch({ control, name: "channelType" })
   const aiAgentId = useWatch({ control, name: "aiAgentId" })
   const openKfId = useWatch({ control, name: "openKfId" })
-  const userTokenSecret = useWatch({ control, name: "userTokenSecret" })
+  function secretPlaceholder(key: string) {
+    return hasSecret(channelDetail, channelType, key)
+      ? t("channel.secretConfigured")
+      : undefined
+  }
   const emailProvider = useWatch({ control, name: "emailProvider" })
 	const previousRolloutPercent = channelDetail?.previousAiAgentRolloutPercent ?? 0
 
@@ -843,60 +805,46 @@ function ChannelFormBody({
       toast.error(t("aiAgent.agentNotPublishedWarning"))
       return
     }
+    if (resetting || saving) return
     await onSubmit(buildPayload(values, currentStatus, t))
   }
 
   async function handleResetUserTokenSecret() {
-    if (!itemId) {
-      return
-    }
-    if (!window.confirm(t("channel.resetSecretConfirm"))) {
+    if (!itemId || resetting || saving || channelDetail?.channelType !== channelType) return
+    if (!window.confirm(t("channel.resetSecretConfirm", { name: channelDetail.name }))) {
       return
     }
     try {
+      setResetting(true)
       const result = await resetChannelUserTokenSecret(itemId)
-      setValue("userTokenSecret", result.userTokenSecret, {
-        shouldDirty: true,
+      setNewSecret(result.userTokenSecret)
+      setChannelDetail({
+        ...channelDetail,
+        configuredSecrets: { ...channelDetail.configuredSecrets, userTokenSecret: true },
       })
-      if (channelDetail) {
-        const parsed = JSON.parse(channelDetail.configJson || "{}") as Record<string, unknown>
-        parsed.userTokenSecret = result.userTokenSecret
-        setChannelDetail({
-          ...channelDetail,
-          configJson: JSON.stringify(parsed),
-        })
-      }
       toast.success(t("channel.resetSecretSuccess"))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t("channel.resetSecretFailed"))
-    }
-  }
-
-  async function copyUserTokenSecret() {
-    if (!userTokenSecret) {
-      return
-    }
-    try {
-      await navigator.clipboard.writeText(userTokenSecret)
-      toast.success(t("channel.copySecretSuccess"))
-    } catch {
-      toast.error(t("channel.copyFailed"))
+    } finally {
+      setResetting(false)
     }
   }
 
   return (
     <ProjectDialog
       open={true}
-      onOpenChange={onOpenChange}
+      onOpenChange={(open) => {
+        if (!resetting && !saving) onOpenChange(open)
+      }}
       title={itemId ? t("channel.editTitle") : t("channel.createTitle")}
       size="xl"
       allowFullscreen
       footer={
         <>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <Button type="button" variant="outline" disabled={saving || resetting} onClick={() => onOpenChange(false)}>
             {t("channel.cancel")}
           </Button>
-          <Button type="submit" form={formId} disabled={saving || loading}>
+          <Button type="submit" form={formId} disabled={saving || loading || resetting}>
             {saving ? t("channel.saving") : t("channel.save")}
           </Button>
         </>
@@ -989,7 +937,9 @@ function ChannelFormBody({
                   ? t("channel.configWxworkDescription")
                   : channelType === "wechat_mp"
                     ? t("channel.configWechatDescription")
-                    : t("channel.configWebDescription")}
+                    : channelType === "web"
+                      ? t("channel.configWebDescription")
+                      : t("channel.secretEditHint")}
               </div>
             </div>
 
@@ -1048,7 +998,9 @@ function ChannelFormBody({
                     <FieldContent>
                       <Input
                         id="channel-email-webhook-secret"
-                        placeholder="Secret for Inbound Webhook"
+                        type="password"
+                        autoComplete="new-password"
+                        placeholder={secretPlaceholder("webhookSecret")}
                         {...register("webhookSecret")}
                       />
                       <FieldError errors={[errors.webhookSecret]} />
@@ -1067,7 +1019,8 @@ function ChannelFormBody({
                       <Input
                         id="channel-email-apikey"
                         type="password"
-                        placeholder="API Key / Server Token"
+                        autoComplete="new-password"
+                        placeholder={secretPlaceholder("apiKey")}
                         {...register("emailApiKey")}
                       />
                       <FieldError errors={[errors.emailApiKey]} />
@@ -1120,7 +1073,8 @@ function ChannelFormBody({
                           <Input
                             id="channel-smtp-password"
                             type="password"
-                            placeholder="••••••••"
+                            autoComplete="new-password"
+                            placeholder={secretPlaceholder("smtpPassword")}
                             {...register("smtpPassword")}
                           />
                           <FieldError errors={[errors.smtpPassword]} />
@@ -1143,12 +1097,13 @@ function ChannelFormBody({
             {channelType === "zalo_oa" ? (
               <div className="space-y-4">
                 <Field data-invalid={!!errors.zaloAccessToken}>
-                  <FieldLabel htmlFor="channel-zalo-token">{t("channel.zaloAccessToken")} *</FieldLabel>
+                  <FieldLabel htmlFor="channel-zalo-token">{t("channel.zaloAccessToken")}{!hasSecret(channelDetail, channelType, "accessToken") && " *"}</FieldLabel>
                   <FieldContent>
                     <Input
                       id="channel-zalo-token"
                       type="password"
-                      placeholder="Enter Zalo OA Access Token"
+                      autoComplete="new-password"
+                      placeholder={secretPlaceholder("accessToken")}
                       {...register("zaloAccessToken")}
                     />
                     <FieldError errors={[errors.zaloAccessToken]} />
@@ -1191,12 +1146,13 @@ function ChannelFormBody({
             {channelType === "slack" ? (
               <div className="space-y-4">
                 <Field data-invalid={!!errors.slackBotToken}>
-                  <FieldLabel htmlFor="channel-slack-bottoken">{t("channel.slackBotToken")} *</FieldLabel>
+                  <FieldLabel htmlFor="channel-slack-bottoken">{t("channel.slackBotToken")}{!hasSecret(channelDetail, channelType, "botToken") && " *"}</FieldLabel>
                   <FieldContent>
                     <Input
                       id="channel-slack-bottoken"
                       type="password"
-                      placeholder="xoxb-..."
+                      autoComplete="new-password"
+                      placeholder={secretPlaceholder("botToken")}
                       {...register("slackBotToken")}
                     />
                     <FieldError errors={[errors.slackBotToken]} />
@@ -1209,7 +1165,8 @@ function ChannelFormBody({
                     <Input
                       id="channel-slack-signingsecret"
                       type="password"
-                      placeholder="..."
+                      autoComplete="new-password"
+                      placeholder={secretPlaceholder("signingSecret")}
                       {...register("slackSigningSecret")}
                     />
                     <FieldError errors={[errors.slackSigningSecret]} />
@@ -1313,7 +1270,8 @@ function ChannelFormBody({
                     <Input
                       id="channel-discord-bottoken"
                       type="password"
-                      placeholder="Optional per-channel bot token"
+                      autoComplete="new-password"
+                      placeholder={secretPlaceholder("botToken")}
                       {...register("discordBotToken")}
                     />
                     <FieldError errors={[errors.discordBotToken]} />
@@ -1351,7 +1309,8 @@ function ChannelFormBody({
                       <Input
                         id="channel-lark-secret"
                         type="password"
-                        placeholder="Lark App Secret"
+                        autoComplete="new-password"
+                        placeholder={secretPlaceholder("appSecret")}
                         {...register("larkAppSecret")}
                       />
                       <FieldError errors={[errors.larkAppSecret]} />
@@ -1365,7 +1324,8 @@ function ChannelFormBody({
                     <Input
                       id="channel-lark-token"
                       type="password"
-                      placeholder="Lark Verification Token"
+                      autoComplete="new-password"
+                      placeholder={secretPlaceholder("verificationToken")}
                       {...register("larkVerificationToken")}
                     />
                     <FieldError errors={[errors.larkVerificationToken]} />
@@ -1385,12 +1345,13 @@ function ChannelFormBody({
             {channelType === "telegram" ? (
               <div className="space-y-4">
                 <Field data-invalid={!!errors.botToken}>
-                  <FieldLabel htmlFor="channel-telegram-token">{t("channel.botToken")} *</FieldLabel>
+                  <FieldLabel htmlFor="channel-telegram-token">{t("channel.botToken")}{!hasSecret(channelDetail, channelType, "botToken") && " *"}</FieldLabel>
                   <FieldContent>
                     <Input
                       id="channel-telegram-token"
                       type="password"
-                      placeholder="123456789:ABC-DEF1234ghIkl-zyx57W2v1u123ew11"
+                      autoComplete="new-password"
+                      placeholder={secretPlaceholder("botToken")}
                       {...register("botToken")}
                     />
                     <FieldError errors={[errors.botToken]} />
@@ -1415,7 +1376,9 @@ function ChannelFormBody({
                     <FieldContent>
                       <Input
                         id="channel-telegram-secret"
-                        placeholder="Auto-generated secret"
+                        type="password"
+                        autoComplete="new-password"
+                        placeholder={secretPlaceholder("webhookSecret")}
                         {...register("webhookSecret")}
                       />
                       <FieldError errors={[errors.webhookSecret]} />
@@ -1536,43 +1499,23 @@ function ChannelFormBody({
                       {t("channel.userJwtSecretDescription")}
                     </div>
                   </div>
-                  {!itemId ? (
+                  {!itemId || channelDetail?.channelType !== channelType ? (
                     <div className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
                       {t("channel.secretAfterSave")}
                     </div>
                   ) : (
-                    <Field data-invalid={!!errors.userTokenSecret}>
-                      <FieldLabel htmlFor="channel-user-token-secret">Secret</FieldLabel>
-                      <FieldContent>
-                        <div className="flex flex-col gap-2 sm:flex-row">
-                          <Input
-                            id="channel-user-token-secret"
-                            readOnly
-                            className="font-mono text-xs"
-                            {...register("userTokenSecret")}
-                          />
-                          <div className="flex gap-2">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={copyUserTokenSecret}
-                              disabled={!userTokenSecret}
-                            >
-                              <CopyIcon className="size-4" />
-                              {t("channel.copy")}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              onClick={() => void handleResetUserTokenSecret()}
-                            >
-                              {t("channel.reset")}
-                            </Button>
-                          </div>
-                        </div>
-                        <FieldError errors={[errors.userTokenSecret]} />
-                      </FieldContent>
-                    </Field>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm text-muted-foreground">
+                        {hasSecret(channelDetail, channelType, "userTokenSecret") || newSecret
+                          ? t("channel.secretHidden")
+                          : t("channel.secretNotSet")}
+                      </span>
+                      <Button type="button" variant="outline" disabled={resetting || saving}
+                        onClick={() => void handleResetUserTokenSecret()}>
+                        {resetting ? t("channel.processing") : t("channel.reset")}
+                      </Button>
+                      <GeneratedSecretDialog secret={newSecret} channelType={channelType} onClose={() => setNewSecret("")} />
+                    </div>
                   )}
                 </div>
                 {channelType === "wechat_mp" ? (
@@ -1599,11 +1542,7 @@ function ChannelFormBody({
 
 function WebAccessGuide({ channelId }: { channelId: string }) {
   const t = useI18n()
-  const [origin, setOrigin] = useState("")
-
-  useEffect(() => {
-    setOrigin(window.location.origin)
-  }, [])
+  const origin = typeof window === "undefined" ? "" : window.location.origin
 
   const accessUrl = useMemo(() => {
     if (!origin || !channelId) {
@@ -1737,11 +1676,7 @@ function WebAccessGuide({ channelId }: { channelId: string }) {
 
 function WechatMPAccessGuide({ channelId }: { channelId: string }) {
   const t = useI18n()
-  const [origin, setOrigin] = useState("")
-
-  useEffect(() => {
-    setOrigin(window.location.origin)
-  }, [])
+  const origin = typeof window === "undefined" ? "" : window.location.origin
 
   const menuUrl = useMemo(() => {
     if (!origin || !channelId) {
@@ -1819,5 +1754,47 @@ function WechatMPAccessGuide({ channelId }: { channelId: string }) {
         </div>
       )}
     </div>
+  )
+}
+
+export function GeneratedSecretDialog({ secret, channelType, onClose }: {
+  secret: string
+  channelType: string
+  onClose: () => void
+}) {
+  const t = useI18n()
+  const label = channelType === "web" || channelType === "wechat_mp"
+    ? t("channel.userJwtSecret")
+    : channelType === "lark" ? t("channel.larkVerificationToken") : t("channel.webhookSecret")
+
+  async function copySecret() {
+    try {
+      await navigator.clipboard.writeText(secret)
+      toast.success(t("channel.copySecretSuccess"))
+    } catch {
+      toast.error(t("channel.copySecretFailed"))
+    }
+  }
+
+  if (!secret) return null
+  return (
+    <ProjectDialog
+      open
+      title={label}
+      description={t("channel.secretOnce")}
+      showCloseButton={false}
+      closeOnEsc={false}
+      footer={
+        <>
+          <Button variant="outline" onClick={() => void copySecret()}>
+            <CopyIcon className="size-4" />
+            {t("channel.copy")}
+          </Button>
+          <Button onClick={onClose}>{t("channel.secretSaved")}</Button>
+        </>
+      }
+    >
+      <code className="block select-all break-all rounded-md bg-muted p-3 text-sm">{secret}</code>
+    </ProjectDialog>
   )
 }

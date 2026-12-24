@@ -79,10 +79,26 @@ func (s *channelService) UpdateColumn(id int64, name string, value interface{}) 
 }
 
 func (s *channelService) CreateChannel(req request.CreateChannelRequest, operator *dto.AuthPrincipal) (*models.Channel, error) {
+	created, err := s.CreateChannelWithSecret(req, operator)
+	if err != nil {
+		return nil, err
+	}
+	return created.Channel, nil
+}
+
+// ChannelCreation keeps newly generated material separate from stored values.
+// Only the creator receives the generated value, once.
+type ChannelCreation struct {
+	Channel         *models.Channel
+	GeneratedSecret string
+}
+
+func (s *channelService) CreateChannelWithSecret(req request.CreateChannelRequest, operator *dto.AuthPrincipal) (*ChannelCreation, error) {
 	if operator == nil {
 		return nil, errorsx.UnauthorizedI18n("error.auth.expired")
 	}
-	item, err := s.buildChannelModel(0, req)
+	created := &ChannelCreation{}
+	item, err := s.buildChannelModel(nil, req, &created.GeneratedSecret)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +106,8 @@ func (s *channelService) CreateChannel(req request.CreateChannelRequest, operato
 	if err := repositories.ChannelRepository.Create(sqls.DB(), item); err != nil {
 		return nil, err
 	}
-	return item, nil
+	created.Channel = item
+	return created, nil
 }
 
 func (s *channelService) UpdateChannel(req request.UpdateChannelRequest, operator *dto.AuthPrincipal) error {
@@ -101,7 +118,7 @@ func (s *channelService) UpdateChannel(req request.UpdateChannelRequest, operato
 	if current == nil || current.Status == enums.StatusDeleted {
 		return errorsx.InvalidParamI18n("error.e0208")
 	}
-	item, err := s.buildChannelModel(req.ID, req.CreateChannelRequest)
+	item, err := s.buildChannelModel(current, req.CreateChannelRequest, nil)
 	if err != nil {
 		return err
 	}
@@ -121,7 +138,7 @@ func (s *channelService) UpdateChannel(req request.UpdateChannelRequest, operato
 	if item.AIAgentRolloutPercent != current.AIAgentRolloutPercent {
 		columns["previous_ai_agent_rollout_percent"] = current.AIAgentRolloutPercent
 	}
-	return repositories.ChannelRepository.Updates(sqls.DB(), req.ID, columns)
+	return saveChannelConfig(current, columns)
 }
 
 // RollbackChannelAIAgentRollout restores the last channel-level rollout value
@@ -575,7 +592,7 @@ func (s *channelService) ResetUserTokenSecret(channelID int64, operator *dto.Aut
 		}
 		configJSON = string(raw)
 	}
-	if err := repositories.ChannelRepository.Updates(sqls.DB(), channelID, map[string]any{
+	if err := saveChannelConfig(channel, map[string]any{
 		"config_json":      configJSON,
 		"update_user_id":   operator.UserID,
 		"update_user_name": operator.Username,
@@ -627,7 +644,14 @@ func (s *channelService) GetEnabledChannel(ctx *gin.Context) *models.Channel {
 	return channel
 }
 
-func (s *channelService) buildChannelModel(id int64, req request.CreateChannelRequest) (*models.Channel, error) {
+func (s *channelService) buildChannelModel(current *models.Channel, req request.CreateChannelRequest, generated *string) (*models.Channel, error) {
+	generateSecret := func() (string, error) {
+		value, err := generateUserTokenSecret()
+		if generated != nil && err == nil {
+			*generated = value
+		}
+		return value, err
+	}
 	channelType := strings.TrimSpace(req.ChannelType)
 	if channelType != enums.ChannelTypeWeb && channelType != enums.ChannelTypeWechatMP && channelType != enums.ChannelTypeWxWorkKF && channelType != enums.ChannelTypeTelegram && channelType != enums.ChannelTypeZaloOA && channelType != enums.ChannelTypeSlack && channelType != enums.ChannelTypeDiscord && channelType != enums.ChannelTypeLark && channelType != enums.ChannelTypeEmail {
 		return nil, errorsx.InvalidParamI18n("error.e0250")
@@ -661,14 +685,19 @@ func (s *channelService) buildChannelModel(id int64, req request.CreateChannelRe
 	}
 
 	channelID := ""
-	if id > 0 {
-		current := s.Get(id)
-		if current == nil || current.Status == enums.StatusDeleted {
-			return nil, errorsx.InvalidParamI18n("error.e0208")
-		}
-		channelID = strings.TrimSpace(current.ChannelID)
-	}
+	var id int64
 	configJSON := strings.TrimSpace(req.ConfigJSON)
+	if current != nil {
+		id = current.ID
+		channelID = strings.TrimSpace(current.ChannelID)
+		if current.ChannelType == channelType {
+			merged, err := mergeChannelSecrets(channelType, current.ConfigJSON, configJSON)
+			if err != nil {
+				return nil, err
+			}
+			configJSON = merged
+		}
+	}
 	switch channelType {
 	case enums.ChannelTypeWeb:
 		if channelID == "" {
@@ -682,7 +711,7 @@ func (s *channelService) buildChannelModel(id int64, req request.CreateChannelRe
 			return nil, errorsx.InvalidParamI18n("error.e0060")
 		}
 		if strings.TrimSpace(cfg.UserTokenSecret) == "" {
-			secret, err := generateUserTokenSecret()
+			secret, err := generateSecret()
 			if err != nil {
 				return nil, err
 			}
@@ -705,7 +734,7 @@ func (s *channelService) buildChannelModel(id int64, req request.CreateChannelRe
 			return nil, errorsx.InvalidParamI18n("error.e0201")
 		}
 		if strings.TrimSpace(cfg.UserTokenSecret) == "" {
-			secret, err := generateUserTokenSecret()
+			secret, err := generateSecret()
 			if err != nil {
 				return nil, err
 			}
@@ -748,7 +777,7 @@ func (s *channelService) buildChannelModel(id int64, req request.CreateChannelRe
 			return nil, errorsx.InvalidParam("telegram botToken is required")
 		}
 		if cfg.WebhookSecret == "" {
-			if secret, err := generateUserTokenSecret(); err == nil {
+			if secret, err := generateSecret(); err == nil {
 				cfg.WebhookSecret = secret
 			}
 		}
@@ -814,7 +843,7 @@ func (s *channelService) buildChannelModel(id int64, req request.CreateChannelRe
 			return nil, errorsx.InvalidParam("discord channelScope must be all or dm_only")
 		}
 		if cfg.WebhookSecret == "" {
-			if secret, err := generateUserTokenSecret(); err == nil {
+			if secret, err := generateSecret(); err == nil {
 				cfg.WebhookSecret = secret
 			}
 		}
@@ -838,7 +867,7 @@ func (s *channelService) buildChannelModel(id int64, req request.CreateChannelRe
 			return nil, errorsx.InvalidParam("lark appId and appSecret are required")
 		}
 		if cfg.VerificationToken == "" {
-			if secret, err := generateUserTokenSecret(); err == nil {
+			if secret, err := generateSecret(); err == nil {
 				cfg.VerificationToken = secret
 			}
 		}
@@ -863,7 +892,7 @@ func (s *channelService) buildChannelModel(id int64, req request.CreateChannelRe
 			return nil, errorsx.InvalidParam("emailAddress is required")
 		}
 		if cfg.WebhookSecret == "" {
-			if secret, err := generateUserTokenSecret(); err == nil {
+			if secret, err := generateSecret(); err == nil {
 				cfg.WebhookSecret = secret
 			}
 		}
@@ -884,4 +913,54 @@ func (s *channelService) buildChannelModel(id int64, req request.CreateChannelRe
 		Status:                status,
 		Remark:                strings.TrimSpace(req.Remark),
 	}, nil
+}
+
+// A blank or omitted write-only field means keep the stored credential.
+// Merge before provider validation and before any automatic key generation.
+func mergeChannelSecrets(kind, stored, submitted string) (string, error) {
+	fields := dto.ChannelSecretFields(kind)
+	if len(fields) == 0 {
+		return submitted, nil
+	}
+	parse := func(raw string) (map[string]any, error) {
+		cfg := map[string]any{}
+		if strings.TrimSpace(raw) != "" && (json.Unmarshal([]byte(raw), &cfg) != nil || cfg == nil) {
+			return nil, errorsx.InvalidParamI18n("error.channel_config_invalid")
+		}
+		return cfg, nil
+	}
+	previous, err := parse(stored)
+	if err != nil {
+		return "", err
+	}
+	next, err := parse(submitted)
+	if err != nil {
+		return "", err
+	}
+	for _, key := range fields {
+		value, ok := next[key].(string)
+		if !ok && next[key] != nil {
+			return "", errorsx.InvalidParamI18n("error.channel_config_invalid")
+		}
+		if strings.TrimSpace(value) == "" && previous[key] != nil {
+			next[key] = previous[key]
+		}
+	}
+	data, err := json.Marshal(next)
+	return string(data), err
+}
+
+// Validation runs before acquiring the lock. Recheck the snapshot so that a
+// concurrent reset cannot be silently undone by an edit (or vice versa).
+func saveChannelConfig(snapshot *models.Channel, columns map[string]any) error {
+	return sqls.WithTransaction(func(ctx *sqls.TxContext) error {
+		current := repositories.ChannelRepository.GetForUpdate(ctx.Tx, snapshot.ID)
+		if current == nil || current.Status == enums.StatusDeleted {
+			return errorsx.InvalidParamI18n("error.e0208")
+		}
+		if current.ChannelType != snapshot.ChannelType || current.ConfigJSON != snapshot.ConfigJSON {
+			return errorsx.InvalidParamI18n("error.channel_config_changed")
+		}
+		return repositories.ChannelRepository.Updates(ctx.Tx, current.ID, columns)
+	})
 }

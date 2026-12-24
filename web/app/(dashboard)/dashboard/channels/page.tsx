@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import {
   Building2Icon,
   Gamepad2Icon,
@@ -28,7 +29,7 @@ import {
 import { getEnumOptions } from "@/lib/enums"
 import { Status, StatusLabels } from "@/lib/generated/enums"
 import { useI18n } from "@/i18n/provider"
-import { EditDialog } from "./_components/edit"
+import { EditDialog, GeneratedSecretDialog } from "./_components/edit"
 
 function getChannelTypeLabel(channelType: string, t: (key: string) => string) {
   if (channelType === "email") {
@@ -95,6 +96,7 @@ function ChannelIcon({ channelType }: { channelType: string }) {
 
 export default function DashboardChannelsPage() {
   const t = useI18n()
+  const [generated, setGenerated] = useState<{ secret: string; channelType: string } | null>(null)
   const statusOptions = [
     { value: "all", label: t("status.all") },
     ...getEnumOptions(StatusLabels).map((option) => ({
@@ -116,6 +118,7 @@ export default function DashboardChannelsPage() {
   ]
 
   return (
+    <>
     <DashboardCrudPage<AdminChannel, CreateAdminChannelPayload>
       filters={[
         {
@@ -217,7 +220,12 @@ export default function DashboardChannelsPage() {
       ]}
       fetchList={fetchChannels}
       getItemId={(item) => item.id}
-      createItem={createChannel}
+      createItem={async (payload) => {
+        const channel = await createChannel(payload)
+        if (channel.generatedSecret) {
+          setGenerated({ secret: channel.generatedSecret, channelType: channel.channelType })
+        }
+      }}
       updateItem={(item, payload) => updateChannel({ id: item.id, ...payload })}
       deleteItem={(item) => deleteChannel(item.id)}
       renderEditDialog={({ open, saving, itemId, onOpenChange, onSubmit }) => (
@@ -248,5 +256,7 @@ export default function DashboardChannelsPage() {
         deleted: (item) => t("channel.deleted", { name: item.name }),
       }}
     />
+    {generated && <GeneratedSecretDialog {...generated} onClose={() => setGenerated(null)} />}
+    </>
   )
 }
