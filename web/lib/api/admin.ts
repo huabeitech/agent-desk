@@ -184,6 +184,7 @@ export type AdminQuickReply = {
 }
 
 export type AdminChannel = {
+  configuredSecrets?: Record<string, boolean>
   id: number
   channelType: string
   channelId: string
@@ -961,7 +962,7 @@ export function ignoreWxWorkOutbox(id: number) {
 }
 
 export function createChannel(payload: CreateAdminChannelPayload) {
-  return request<AdminChannel>("/api/dashboard/channel/create", {
+  return request<AdminChannel & { generatedSecret?: string }>("/api/dashboard/channel/create", {
     method: "POST",
     body: JSON.stringify(payload),
   })

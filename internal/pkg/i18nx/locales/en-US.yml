@@ -521,3 +521,5 @@ error.skill.workflowOptionsLoadFailed: "The published workflows could not be loa
 error.auth.grantScope: "This user, role or permission is outside your management scope. Contact a super administrator."
 error.auth.lastAdmin: "At least one active super administrator is required."
 error.auth.grantFailed: "Could not verify access or save changes. Refresh and try again."
+error.channel_config_invalid: "Invalid channel configuration."
+error.channel_config_changed: "The channel configuration changed. Reload before saving."
